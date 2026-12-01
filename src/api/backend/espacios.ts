@@ -20,6 +20,8 @@ import type {
 } from '@/types';
 import { aHora, aMinutos } from '@/utils/franjas';
 
+import { ErrorApi } from '../cliente';
+import { archivoParaSubir } from './archivos';
 import {
   diaDesdeBackend,
   ESTADO_DESDE_BACKEND,
@@ -153,14 +155,20 @@ export async function cuerpoEspacio(datos: Omit<Espacio, 'id'>, anterior?: Espac
   const cuerpo = new FormData();
   for (const [campo, valor] of Object.entries(campos)) cuerpo.append(campo, String(valor));
   if (/^(blob|data):/.test(foto)) {
-    const archivo = await (await fetch(foto)).blob();
+    let archivo: Blob;
+    try {
+      const respuesta = await fetch(foto);
+      if (!respuesta.ok) throw new Error();
+      archivo = await respuesta.blob();
+    } catch {
+      throw new ErrorApi(400, 'No se pudo leer la foto. Elígela de nuevo.');
+    }
     const extension = archivo.type.split('/')[1] || 'jpg';
     cuerpo.append('photo', archivo, `espacio.${extension}`);
   } else {
     const extension = /\.(png|webp)(?:$|\?)/i.exec(foto)?.[1].toLowerCase() ?? 'jpeg';
-    cuerpo.append('photo', {
-      uri: foto, name: `espacio.${extension}`, type: `image/${extension}`,
-    } as unknown as Blob);
+    const nombre = `espacio.${extension}`;
+    cuerpo.append('photo', await archivoParaSubir(foto, nombre, `image/${extension}`), nombre);
   }
   return cuerpo;
 }

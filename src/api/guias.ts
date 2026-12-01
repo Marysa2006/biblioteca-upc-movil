@@ -115,7 +115,7 @@ function subirPdfSimulado(archivo: ArchivoGuia, id: string, anterior?: ArchivoGu
 }
 
 /** Crea una guía (sin id) o edita la que tiene ese id (#258; con PDF, #303). */
-export function guardarGuia(usuario: Usuario, datos: DatosGuia, id?: string): Promise<Guia> {
+export async function guardarGuia(usuario: Usuario, datos: DatosGuia, id?: string): Promise<Guia> {
   const sinPermiso = errorDePermiso(usuario);
   if (sinPermiso) return Promise.reject(sinPermiso);
   if (!usaApi('guias')) {
@@ -154,7 +154,7 @@ export function guardarGuia(usuario: Usuario, datos: DatosGuia, id?: string): Pr
       return Promise.reject(new ErrorApi(400, 'No pudimos leer el PDF. Elígelo otra vez.'));
     }
   }
-  const body = cuerpoGuia(datos);
+  const body = await cuerpoGuia(datos);
   const ruta = id ? `${RUTA_GESTION}${encodeURIComponent(id)}/` : RUTA_GESTION;
   return peticion<GuiaBackend>(ruta, { method: id ? 'PATCH' : 'POST', body }).then((guia) =>
     guiaDesdeBackend(guia, datos.publicado),

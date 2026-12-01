@@ -9,6 +9,7 @@
 import type { DatosEditablesPerfil, Perfil, Usuario } from '@/types';
 import { CELULAR, MENSAJE_CELULAR } from '@/utils/solicitante';
 
+import { archivoParaSubir } from './backend/archivos';
 import { perfilDesdeBackend, type PerfilBackend } from './backend/usuarios';
 import { ErrorApi, peticion, simularRed, usaApi } from './cliente';
 import { firmaEnDirectorio } from './usuarios';
@@ -101,8 +102,8 @@ export async function actualizarFotoPerfil(usuario: Usuario, foto: FotoPerfil | 
   let body: FormData | string = JSON.stringify({ photo: null });
   if (foto) {
     const datos = new FormData();
-    if (foto.archivo) datos.append('photo', foto.archivo, foto.nombre);
-    else datos.append('photo', { uri: foto.uri, name: foto.nombre, type: foto.tipo } as unknown as Blob);
+    const archivo = foto.archivo ?? (await archivoParaSubir(foto.uri, foto.nombre, foto.tipo));
+    datos.append('photo', archivo, foto.nombre);
     body = datos;
   }
   return perfilDesdeBackend(usuario, await peticion<PerfilBackend>('/me/', { method: 'PATCH', body }));
