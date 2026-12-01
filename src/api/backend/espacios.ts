@@ -20,6 +20,7 @@ import type {
 } from '@/types';
 import { aHora, aMinutos } from '@/utils/franjas';
 
+import { ErrorApi } from '../cliente';
 import {
   diaDesdeBackend,
   ESTADO_DESDE_BACKEND,
@@ -153,7 +154,14 @@ export async function cuerpoEspacio(datos: Omit<Espacio, 'id'>, anterior?: Espac
   const cuerpo = new FormData();
   for (const [campo, valor] of Object.entries(campos)) cuerpo.append(campo, String(valor));
   if (/^(blob|data):/.test(foto)) {
-    const archivo = await (await fetch(foto)).blob();
+    let archivo: Blob;
+    try {
+      const respuesta = await fetch(foto);
+      if (!respuesta.ok) throw new Error();
+      archivo = await respuesta.blob();
+    } catch {
+      throw new ErrorApi(400, 'No se pudo leer la foto. Elígela de nuevo.');
+    }
     const extension = archivo.type.split('/')[1] || 'jpg';
     cuerpo.append('photo', archivo, `espacio.${extension}`);
   } else {

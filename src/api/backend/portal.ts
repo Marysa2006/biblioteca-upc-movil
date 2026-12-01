@@ -1,5 +1,6 @@
 import type { Contenido, FotoInicio, Recurso } from '@/types';
 
+import { ErrorApi } from '../cliente';
 /** `GET /portal/home-photos/` (arreglo, sin paginar, ya en su orden). */
 export type FotoInicioBackend = {
   id: number;
@@ -29,9 +30,14 @@ export async function cuerpoFotoInicio(
   cuerpo.append('description', campos.description);
   cuerpo.append('is_published', String(campos.is_published));
   if (/^(https?|blob|data):/.test(datos.imagen)) {
-    const respuesta = await fetch(datos.imagen);
-    if (!respuesta.ok) throw new Error('No se pudo leer la imagen.');
-    const archivo = await respuesta.blob();
+    let archivo: Blob;
+    try {
+      const respuesta = await fetch(datos.imagen);
+      if (!respuesta.ok) throw new Error();
+      archivo = await respuesta.blob();
+    } catch {
+      throw new ErrorApi(400, 'No se pudo leer la foto. Elígela de nuevo.');
+    }
     const extension = archivo.type.split('/')[1] || 'jpg';
     cuerpo.append('image', archivo, `inicio.${extension}`);
   } else {
