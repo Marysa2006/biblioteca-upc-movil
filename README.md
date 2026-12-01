@@ -12,7 +12,8 @@
 ![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?logo=react&logoColor=black)
 ![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)
 ![Plataformas](https://img.shields.io/badge/plataformas-Android%20(iOS%20pendiente)-006139)
-![Release](https://img.shields.io/badge/Release%201.0-5%20nov%202026-E5BC16)
+![Release](https://img.shields.io/badge/Release-1.2.0-E5BC16)
+![Backend](https://img.shields.io/badge/API-Django%202.3.0-092E20?logo=django&logoColor=white)
 
 </div>
 
@@ -26,7 +27,7 @@
 - [¿Para quién es?](#-para-quién-es)
 - [Funcionalidades](#-funcionalidades)
 - [Planificación](#-planificación)
-- [Estado del Release 1.1](#-estado-del-release-11)
+- [Estado del Release 1.2](#-estado-del-release-12)
 - [Arquitectura](#️-arquitectura)
 - [Stack tecnológico](#️-stack-tecnológico)
 - [Cómo empezar](#-cómo-empezar)
@@ -237,11 +238,26 @@ Prioridad: 1 = alta, 2 = media, 3 = baja. La columna *En la app* indica en qué 
 
 ---
 
-## ✅ Estado del Release 1.1
+## ✅ Estado del Release 1.2
 
-La versión **1.1.0** (26 de noviembre de 2026) cierra el proyecto con lo que pidió la bibliotecóloga en la reunión del 5 de noviembre. **Historias del plan: 28 de 28**, todas con datos de prueba, más las funciones plus.
+La versión **1.2.0** conecta la app con el **Backend en Django** (API 2.3.0, en Render): los servicios, el portal, las solicitudes de la comunidad y la operación del personal usan los datos reales, los mismos que ve el portal web. **Historias del plan: 28 de 28**, más las funciones plus, probadas con el APK conectado (#327).
 
-**Lo nuevo de la 1.1:**
+**Lo nuevo de la 1.2:**
+
+| Función | Issues y PR |
+|---|---|
+| 🔌 La app conectada al Backend, módulo por módulo: sesión con renovación del token, portal, guías, notificaciones, parámetros, espacios, asesorías, capacitaciones, tablets, Mis solicitudes, personal, estadísticas y asistencia con QR | #318, #319, #321, #322, #231 |
+| 🧭 Estados como los del Backend y la web («Finalizada») y lo que la web tenía y la app no | #325 |
+| 🔗 Los enlaces de Koha y del repositorio salen del Backend | #326, #311 |
+| 🦴 Esqueletos de carga y aviso de servidor lento; sin datos inventados cuando el Backend falla | #330 |
+| 📈 Gráficas a elegir (dona, líneas o barras) y exportación en XLSX, PDF y CSV | #330 |
+| 🔎 Búsqueda de personas para reservar a nombre de otro y registrar asistencia; total de tablets y firma del personal desde el Backend | #329 |
+| 📄 Orientación de autoarchivo con el instructivo oficial de la biblioteca y su PDF | #331 |
+
+<details>
+<summary><b>Lo que trajo la 1.1</b> (26 de noviembre de 2026)</summary>
+
+<br/>
 
 | Función | Issues |
 |---|---|
@@ -260,22 +276,25 @@ La versión **1.1.0** (26 de noviembre de 2026) cierra el proyecto con lo que pi
 
 Además, se quitó el servicio «Préstamo de computadores», que no llegó a implementarse (#317).
 
+</details>
+
 ### Limitaciones conocidas
 
-- **Datos de prueba:** la app aún no está conectada al Backend en Django. Lo que se crea se borra al cerrar la app. Lo que la app necesita del Backend está en el documento «App móvil y Backend: campos pendientes y archivos» y en [docs/integracion-backend.md](docs/integracion-backend.md).
-- **Datos de la biblioteca de ejemplo:** espacios, tablets, temas, líneas y horarios, hasta que la biblioteca confirme los reales.
+- **El servidor descansa:** Render apaga el Backend cuando nadie lo usa; la primera carga puede tardar hasta un minuto. Antes de una demostración, abre `https://backend-biblioteca-njx5.onrender.com/api/v1/health/`.
+- **Datos de la biblioteca por confirmar:** las tablets cargadas son de prueba (`TAB-001` a `TAB-004`), y los textos de servicios, espacios, temas, líneas y guías esperan la revisión de la bibliotecóloga.
+- **Egresados:** el Backend todavía no tiene ese tipo de cuenta, así que no pueden registrarse.
+- **Notificaciones:** los avisos de cada cambio llegan del Backend y se ven dentro de la app; los recordatorios son locales del celular. El push con la app cerrada queda para después.
+- **Koha:** la disponibilidad de los ejemplares se ve en la ficha del libro; falta el acceso del personal (`KOHA_STAFF_URL`, #328) y la API de Koha (#165).
 - **Solo Android:** ver [¿Y en iPhone?](#y-en-iphone).
-- **Ejemplares de Koha:** la disponibilidad se ve en la ficha del libro; falta el acceso a la API de Koha (#165).
-- **Notificaciones:** son recordatorios locales del celular; el push desde el servidor llega con el Backend.
 
 ### Lo que sigue
 
 | Issue | Qué |
 |---|---|
-| #231 | Conectar la asistencia con QR con la del Backend (sus rutas ya existen) |
-| #311 | Ingreso de Koha para el personal |
+| #328 | Lo pendiente del Backend, el Frontend web y la biblioteca: Koha del personal, servidor despierto, tabla común de estados e indicadores, inventario real de tablets |
 | #298 | Build de desarrollo (para lo que Expo Go no trae) |
-| — | Conectar la app con el Backend, módulo por módulo: el inventario y el plan están en [docs/integracion-backend.md](docs/integracion-backend.md) |
+| #165 | API de Koha para la disponibilidad de ejemplares (depende del ingeniero de Koha) |
+| — | Cuentas de egresados y push desde el servidor, cuando el Backend los publique |
 
 ---
 
@@ -294,12 +313,12 @@ flowchart LR
     WEB -->|HTTPS / JSON| API
     API --> DB
     APP -.->|enlace| KOHA
-    APP -.->|enlace| DSPACE
+    APP -.->|búsqueda| DSPACE
 ```
 
-- La app **no tiene base de datos propia**: consume la API del equipo de Backend.
-- Las pantallas **no llaman directamente al backend**: toda llamada pasa por `src/api`.
-- Koha y DSpace se **enlazan**, no se duplican.
+- La app **no tiene base de datos propia**: consume la API del equipo de Backend (`https://backend-biblioteca-njx5.onrender.com/api/v1`, versión 2.3.0).
+- Las pantallas **no llaman directamente al backend**: toda llamada pasa por `src/api`, y `src/api/backend/` traduce el contrato de cada módulo.
+- Koha y DSpace se **enlazan**, no se duplican. Sus direcciones las publica el Backend.
 
 ---
 
@@ -314,10 +333,11 @@ flowchart LR
 | [TanStack Query](https://tanstack.com/query) | Consumo de la API: carga, errores y caché |
 | [React Hook Form](https://react-hook-form.com/) + [Zod](https://zod.dev/) | Formularios con validación antes de enviar |
 | expo-secure-store | Sesión guardada de forma cifrada |
-| expo-notifications | Recordatorios en el celular (HU-27 y HU-30). El push desde el servidor llega con el Backend |
+| expo-notifications | Recordatorios en el celular (HU-27 y HU-30). El push desde el servidor queda para después |
 | expo-image y expo-image-picker | Logos y fotos, y la foto de cada espacio (HU-16) |
 | expo-web-browser | Catálogo, repositorio y bibliotecas en línea en el navegador integrado (HU-02 y HU-03) |
-| expo-sharing | Compartir el CSV de las estadísticas (HU-26) |
+| expo-sharing y expo-print | Compartir las estadísticas en XLSX, PDF y CSV (HU-26) y la constancia del préstamo en PDF |
+| react-native-svg | Las gráficas de las estadísticas y la firma electrónica |
 | expo-camera | Escaneo de códigos QR y de barras *(funciones plus)* |
 | react-native-qrcode-svg | El QR de asistencia que muestra el facilitador (HU-33) |
 | expo-file-system | Guías y material sin conexión *(función plus)* |
@@ -339,21 +359,28 @@ flowchart LR
 ```bash
 git clone https://github.com/Marysa2006/biblioteca-upc-movil.git
 cd biblioteca-upc-movil
-npm install
+npm ci
 cp .env.example .env
 npx expo start
 ```
 
+El `.env.example` trae la URL del Backend en Render y los 19 módulos conectados (`EXPO_PUBLIC_API_MODULOS`). Para trabajar solo con datos de prueba, deja `EXPO_PUBLIC_API_MODULOS` vacío.
+
 Escanea el código QR de la terminal con Expo Go. El celular y el computador deben estar en la misma red Wi-Fi; si la red no lo permite, usa `npx expo start --tunnel`. Para ver la app en el navegador: `npm run web`.
 
-### Instalar el APK de prueba (Android)
+### Instalar el APK (Android)
 
-Para usar la app sin Expo Go ni computador (por ejemplo, en una demo), instala el APK del último build:
+Para usar la app sin Expo Go ni computador, instala uno de los dos APK del [Release v1.2.0](https://github.com/Marysa2006/biblioteca-upc-movil/releases/tag/v1.2.0):
 
-1. Descarga en el celular `biblioupc-v1.1.0.apk` desde el [Release v1.1.0](https://github.com/Marysa2006/biblioteca-upc-movil/releases/tag/v1.1.0). Para un build más reciente, abre su enlace (está en la descripción del PR o en [expo.dev](https://expo.dev/accounts/biblioupc/projects/biblioteca-upc-movil/builds)) o escanea su código QR, y toca **Install**.
+| Archivo | Qué trae |
+|---|---|
+| `biblioupc-v1.2.0.apk` | **La app conectada** al Backend: se entra con la cuenta institucional y los datos son los reales |
+| `biblioupc-v1.2.0-demo.apk` | **Demostración** con datos de prueba: se entra con los usuarios de abajo y lo que se crea se borra al cerrar la app |
+
+1. Descarga el APK en el celular (o abre el enlace de un build más reciente en [expo.dev](https://expo.dev/accounts/biblioupc/projects/biblioteca-upc-movil/builds)) y toca **Install**.
 2. Abre el `.apk` descargado. Si Android lo pide, permite instalar apps de esa fuente; si Play Protect avisa de una app no reconocida, elige **Más detalles → Instalar de todas formas**.
 
-El APK trae los datos de prueba: se entra con los mismos usuarios de abajo, y lo que se crea se borra al cerrar la app. Se instala junto a Expo Go, sin reemplazarla.
+Los dos instalan la misma app, así que uno reemplaza al otro. Se instalan junto a Expo Go, sin reemplazarla.
 
 ### ¿Y en iPhone?
 
@@ -373,14 +400,17 @@ El proyecto es de la organización **biblioupc** en Expo; para lanzar builds hay
 
 ```bash
 npx eas-cli@latest login
-npx eas-cli@latest build -p android --profile preview
+npx eas-cli@latest build -p android --profile integracion   # la app conectada a Render
+npx eas-cli@latest build -p android --profile preview       # la demostración, con datos de prueba
 ```
 
-El build se hace en la nube (entre 10 y 30 minutos en la cola gratis) y al final la terminal muestra el enlace y el código QR. El perfil `preview` de `eas.json` genera un APK con `EXPO_PUBLIC_USAR_MOCKS=true`, porque el `.env` no se sube. La firma de Android la guarda Expo: no se sube al repositorio.
+El build se hace en la nube (entre 10 y 30 minutos en la cola gratis) y al final la terminal muestra el enlace y el código QR. Como el `.env` no se sube, cada perfil de `eas.json` trae sus variables: `integracion`, la URL de Render y los 19 módulos; `preview`, solo `EXPO_PUBLIC_USAR_MOCKS=true`. La firma de Android la guarda Expo: no se sube al repositorio.
 
 ### Usuarios de prueba
 
-Mientras el Backend publica el inicio de sesión institucional, la app usa datos de prueba (`EXPO_PUBLIC_USAR_MOCKS=true`). Todos los usuarios entran con la contraseña **`biblioteca123`**; en el campo de correo basta con el usuario (la app agrega `@unicesar.edu.co`).
+En la app conectada se entra con la **cuenta institucional**: la comunidad la crea con **Regístrate**, y las del personal las habilita la administración de la biblioteca. Las credenciales de las cuentas de prueba de Render no van en el repositorio.
+
+Los usuarios de esta tabla existen **solo con datos de prueba** (el APK de demostración o `EXPO_PUBLIC_API_MODULOS` vacío). Todos entran con la contraseña **`biblioteca123`**; en el campo de correo basta con el usuario (la app agrega `@unicesar.edu.co`).
 
 | Usuario | Nombre | Tipo de usuario | Rol del personal | Entra a |
 |---|---|---|---|---|
@@ -393,7 +423,7 @@ Mientras el Backend publica el inicio de sesión institucional, la app usa datos
 
 Para probar el rechazo de una cuenta inactiva (HU-05), entra con `pedro.gomez`.
 
-**Roles del personal (provisionales).** Un usuario tiene un **tipo** (estudiante, docente, administrativo o egresado; `visitante` es el valor cuando no hay sesión) y una lista de **roles del personal**, vacía para la comunidad. Sus permisos son la suma de los de sus roles:
+**Roles del personal.** Un usuario tiene un **tipo** (estudiante, docente, administrativo o egresado; `visitante` es el valor cuando no hay sesión) y una lista de **roles del personal**, vacía para la comunidad. Sus permisos son la suma de los de sus roles:
 
 | Rol | Identificador | Permisos |
 |---|---|---|
@@ -403,7 +433,7 @@ Para probar el rechazo de una cuenta inactiva (HU-05), entra con `pedro.gomez`.
 
 El préstamo de tablets no tiene un rol aparte: lo maneja la administración de la biblioteca.
 
-Los identificadores son provisionales: se confirman con el portal web y el Backend en la iteración 2. Viven en `src/types/usuarios.ts` y `src/utils/roles.ts`.
+Viven en `src/types/usuarios.ts` y `src/utils/roles.ts`; los roles y permisos del Backend se traducen a estos en `src/api/backend/equivalencias.ts`.
 
 ### Comandos
 
@@ -427,7 +457,7 @@ biblioteca-upc-movil/
 │   │   ├── login.tsx        # Inicio de sesión con correo institucional (HU-05)
 │   │   ├── (comunidad)/     # Vista de la comunidad: /, /servicios, /catalogo, /solicitudes, /perfil
 │   │   └── (personal)/      # Vista del personal: /panel, /bandeja, /equipo, /inventario
-│   ├── api/                 # Integración · cliente HTTP, funciones por módulo y mocks/
+│   ├── api/                 # Integración · cliente HTTP, funciones por módulo, backend/ (adaptadores) y mocks/
 │   ├── hooks/               # Integración · hooks de datos con TanStack Query
 │   ├── store/               # Integración · sesión (Zustand + SecureStore)
 │   ├── components/          # Frontend · ui/ (comunes) y una carpeta por módulo
@@ -448,9 +478,10 @@ biblioteca-upc-movil/
 | Componente | `src/components/servicios/TarjetaServicio.tsx` | Frontend |
 | Hook | `src/hooks/useServicios.ts` | Integración |
 | Función de API | `src/api/servicios.ts` | Integración |
+| Adaptador del Backend | `src/api/backend/servicios.ts` | Integración |
 | Datos de prueba | `src/api/mocks/servicios.ts` | Integración |
 
-Con `EXPO_PUBLIC_USAR_MOCKS=true` en el `.env`, la app usa los datos de prueba. Cuando el Backend publique un endpoint, integración lo conecta en la función de API y la pantalla no cambia.
+`usaApi('servicios')` decide la fuente: la API cuando el módulo está en `EXPO_PUBLIC_API_MODULOS` (o con `EXPO_PUBLIC_USAR_MOCKS=false`), y los datos de prueba si no. La pantalla no cambia entre una y otra.
 
 ---
 
@@ -460,7 +491,7 @@ Con `EXPO_PUBLIC_USAR_MOCKS=true` en el `.env`, la app usa los datos de prueba. 
 |---|---|
 | [Manual de usuario](docs/manual-usuario.md) | Cómo se usa la app: qué hace cada pantalla, con capturas. Es lo que se entrega a la biblioteca. |
 | [Guía técnica](docs/guia-tecnica.md) | Cómo está hecha la app: arquitectura, datos, programación, especificaciones de diseño, cómo generar el APK y cómo publicar una versión. Para quien desarrolle, mantenga o integre. |
-| [Integración con el Backend](docs/integracion-backend.md) | Los 103 endpoints que usa la app frente al Backend actual (`develop` `53d1350`, esquema 2.0.1): qué existe, qué cambia y qué falta, campo por campo, y el plan para apagar los datos de prueba. Para quien conecte la app con el servidor. |
+| [Integración con el Backend](docs/integracion-backend.md) | Cómo se conectó cada módulo con la API (versiones 2.1.0 a 2.3.0): rutas, campos, lo que adapta la app, lo que se pidió al Backend y lo que falta. Para quien mantenga la conexión con el servidor. |
 | [Paleta de colores](docs/paleta-colores.md) | Los colores y la tipografía exactos, tomados del manual de identidad de la UPC. |
 | [Spike de cámara](docs/spike-camara.md) | La prueba del escáner de códigos (HU-31 y HU-32). |
 
