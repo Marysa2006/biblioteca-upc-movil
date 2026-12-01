@@ -188,6 +188,28 @@ export function obtenerTemas(): Promise<TemaAsesoria[]> {
   return simularRed(temas.map((tema) => ({ ...tema })));
 }
 
+// El diálogo recoge el motivo, pero el DELETE del Backend no admite cuerpo.
+export async function eliminarTema(id: string, _motivo: string): Promise<void> {
+  if (usaApi('asesorias')) {
+    await peticion<void>(`/advisories/manage/topics/${encodeURIComponent(id)}/`, {
+      method: 'DELETE',
+    });
+    return;
+  }
+
+  if (!temas.some((tema) => tema.id === id)) {
+    throw new ErrorApi(404, 'No encontramos el tema.');
+  }
+  if (citas.some((cita) => cita.temaId === id)) {
+    throw new ErrorApi(400, 'El tema tiene solicitudes. Puedes desactivarlo.');
+  }
+
+  temas = temas.filter((tema) => tema.id !== id);
+  jornadas = jornadas.filter((jornada) => jornada.temaId !== id);
+  franjas = franjas.filter((franja) => franja.temaId !== id);
+  return simularRed(undefined);
+}
+
 export async function guardarTema(datos: DatosTema): Promise<TemaAsesoria> {
   if (usaApi('asesorias')) {
     const ruta = datos.id
