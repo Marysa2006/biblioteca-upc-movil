@@ -1,6 +1,8 @@
 import type { Contenido, FotoInicio, Recurso } from '@/types';
 
 import { ErrorApi } from '../cliente';
+import { archivoParaSubir } from './archivos';
+
 /** `GET /portal/home-photos/` (arreglo, sin paginar, ya en su orden). */
 export type FotoInicioBackend = {
   id: number;
@@ -42,9 +44,8 @@ export async function cuerpoFotoInicio(
     cuerpo.append('image', archivo, `inicio.${extension}`);
   } else {
     const extension = /\.(png|webp)(?:$|\?)/i.exec(datos.imagen)?.[1].toLowerCase() ?? 'jpeg';
-    cuerpo.append('image', {
-      uri: datos.imagen, name: `inicio.${extension}`, type: `image/${extension}`,
-    } as unknown as Blob);
+    const nombre = `inicio.${extension}`;
+    cuerpo.append('image', await archivoParaSubir(datos.imagen, nombre, `image/${extension}`), nombre);
   }
   return cuerpo;
 }

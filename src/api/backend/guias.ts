@@ -1,6 +1,7 @@
 import type { Guia } from '@/types';
 import { esArchivoLocal, type DatosGuia } from '@/utils/guias';
 
+import { archivoParaSubir } from './archivos';
 import { sedeDesdeBackend } from './equivalencias';
 
 export type GuiaBackend = {
@@ -31,7 +32,7 @@ export function guiaDesdeBackend(guia: GuiaBackend, publicada = false): Guia {
   };
 }
 
-export function cuerpoGuia(datos: DatosGuia): string | FormData {
+export async function cuerpoGuia(datos: DatosGuia): Promise<string | FormData> {
   const { archivo } = datos;
   const campos = {
     title: datos.titulo,
@@ -46,11 +47,8 @@ export function cuerpoGuia(datos: DatosGuia): string | FormData {
     for (const [campo, valor] of Object.entries(campos)) {
       formulario.append(campo, String(valor ?? ''));
     }
-    formulario.append('file', {
-      uri: archivo.url,
-      name: archivo.nombre,
-      type: 'application/pdf',
-    } as unknown as Blob);
+    const pdf = await archivoParaSubir(archivo.url, archivo.nombre, 'application/pdf');
+    formulario.append('file', pdf, archivo.nombre);
     return formulario;
   }
 

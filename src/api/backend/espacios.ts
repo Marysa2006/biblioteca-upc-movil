@@ -21,6 +21,7 @@ import type {
 import { aHora, aMinutos } from '@/utils/franjas';
 
 import { ErrorApi } from '../cliente';
+import { archivoParaSubir } from './archivos';
 import {
   diaDesdeBackend,
   ESTADO_DESDE_BACKEND,
@@ -166,9 +167,8 @@ export async function cuerpoEspacio(datos: Omit<Espacio, 'id'>, anterior?: Espac
     cuerpo.append('photo', archivo, `espacio.${extension}`);
   } else {
     const extension = /\.(png|webp)(?:$|\?)/i.exec(foto)?.[1].toLowerCase() ?? 'jpeg';
-    cuerpo.append('photo', {
-      uri: foto, name: `espacio.${extension}`, type: `image/${extension}`,
-    } as unknown as Blob);
+    const nombre = `espacio.${extension}`;
+    cuerpo.append('photo', await archivoParaSubir(foto, nombre, `image/${extension}`), nombre);
   }
   return cuerpo;
 }
