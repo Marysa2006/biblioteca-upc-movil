@@ -1,8 +1,8 @@
 /**
  * Barra de Estadísticas (#307), arriba de todas las pestañas:
  * - «Filtros» abre el panel (FiltrosIndicadores) y dice cuántos filtros hay activos.
- * - «Exportar» abre un menú: para Excel (el CSV de los registros, HU-26 CA2) o PDF (los
- *   indicadores con los filtros, #260). Antes eran dos botones grandes encima de los datos.
+ * - «Exportar» ofrece los reportes XLSX, PDF y CSV con los filtros de la pantalla, y abre un
+ *   diálogo con fechas propias para descargar el ZIP de Power BI (#338).
  * - Debajo, los filtros activos con ✕, aunque el panel esté cerrado.
  * El resultado de exportar se avisa en un Snackbar, como en el resto de la app.
  * Los filtros los guarda la pantalla; la barra solo los muestra y los cambia.
@@ -12,17 +12,19 @@ import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { Button, Chip, Menu, Portal, Snackbar } from 'react-native-paper';
 
 import { FiltrosIndicadores } from '@/components/estadisticas/FiltrosIndicadores';
+import { DialogoPowerBi } from '@/components/estadisticas/DialogoPowerBi';
 import { usaApi } from '@/api/cliente';
 import { servicioEstadistico } from '@/api/backend/estadisticas';
 import {
   useExportarEstadisticas,
   useExportarPdf,
+  useExportarPowerBi,
   useExportarXlsx,
   useIndicadores,
   useRegistrosUso,
 } from '@/hooks/useEstadisticas';
 import { AvisoConexionLenta } from '@/components/ui';
-import { mensajeErrorGuardar } from '@/utils/errores';
+import { mensajeErrorGuardar, mensajeErrorPowerBi } from '@/utils/errores';
 import { colores, espacio, fuentes } from '@/theme';
 import type { FiltrosEstadisticas } from '@/types';
 import {
@@ -43,6 +45,7 @@ type Props = {
 export function BarraEstadisticas({ filtros, onCambiar }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [powerBiAbierto, setPowerBiAbierto] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
 
   // Las opciones de cada lista salen del periodo (solo desde y hasta): así cada opción dice
@@ -58,7 +61,12 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
   const exportar = useExportarEstadisticas();
   const exportarPdf = useExportarPdf();
   const exportarXlsx = useExportarXlsx();
-  const exportando = exportar.isPending || exportarPdf.isPending || exportarXlsx.isPending;
+  const exportarPowerBi = useExportarPowerBi();
+  const exportando =
+    exportar.isPending ||
+    exportarPdf.isPending ||
+    exportarXlsx.isPending ||
+    exportarPowerBi.isPending;
   const activos = filtrosActivos(filtros);
   const total = (conApi ? indicadores.data?.total : registros.data?.length) ?? 0;
   const sinDatos = total === 0;
@@ -144,6 +152,16 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
     );
   };
 
+  const abrirPowerBi = () => {
+    setMenu(false);
+    if (!conApi) {
+      setAviso('La exportación a Power BI solo funciona con la app conectada al servidor.');
+      return;
+    }
+    exportarPowerBi.reset();
+    setPowerBiAbierto(true);
+  };
+
   return (
     <View style={estilos.barra}>
       <View style={estilos.botones}>
@@ -173,7 +191,7 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
               icon="tray-arrow-down"
               onPress={() => setMenu(true)}
               loading={exportando}
-              disabled={exportando || sinDatos}
+              disabled={exportando}
               contentStyle={estilos.contenidoBoton}
               labelStyle={estilos.textoBoton}
               accessibilityLabel="Elegir formato de exportación"
@@ -188,18 +206,50 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
             <Menu.Item
               leadingIcon="microsoft-excel"
               title="Excel (XLSX)"
+              disabled={sinDatos}
               onPress={alExportarXlsx}
             />
           ) : null}
           <Menu.Item
             leadingIcon="file-pdf-box"
             title="PDF con los indicadores"
+            disabled={sinDatos}
             onPress={alExportarPdf}
             accessibilityLabel="Exportar los indicadores en PDF, con los filtros aplicados"
           />
-          <Menu.Item leadingIcon="file-delimited-outline" title="CSV" onPress={alExportarExcel} />
+          <Menu.Item
+            leadingIcon="file-delimited-outline"
+            title="CSV"
+            disabled={sinDatos}
+            onPress={alExportarExcel}
+          />
+          <Menu.Item
+            leadingIcon="microsoft"
+            title="Power BI (ZIP)…"
+            onPress={abrirPowerBi}
+            accessibilityLabel="Exportar a Power BI: abre las opciones de fechas"
+          />
         </Menu>
       </View>
+
+      <DialogoPowerBi
+        visible={powerBiAbierto}
+        guardando={exportarPowerBi.isPending}
+        mensajeError={exportarPowerBi.error ? mensajeErrorPowerBi(exportarPowerBi.error) : null}
+        onCerrar={() => setPowerBiAbierto(false)}
+        onExportar={(rango) =>
+          exportarPowerBi.mutate(rango, {
+            onSuccess: ({ archivo, compartido }) => {
+              setPowerBiAbierto(false);
+              setAviso(
+                compartido
+                  ? `Se exportó ${archivo}.`
+                  : `El celular no permite compartir: el archivo ${archivo} quedó guardado en la app.`,
+              );
+            },
+          })
+        }
+      />
 
       {activos.length > 0 ? (
         <View style={estilos.activos}>

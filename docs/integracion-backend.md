@@ -572,3 +572,27 @@ en `reason_category` junto con `reason` a los endpoints de gestión.
 
 Las cancelaciones de la comunidad siguen usando sus propias rutas. Con datos de demostración,
 el historial muestra la etiqueta de la categoría junto al motivo escrito.
+
+## 12. Exportación a Power BI (Backend 2.4.0)
+
+`GET /api/v1/statistics/powerbi/` requiere el permiso `statistics.view_reports` y devuelve
+`application/zip` con los 12 CSV. Los parámetros `from` y `to` son opcionales, usan
+`AAAA-MM-DD` y los dos días se incluyen. Si falta `from`, se exporta desde la primera
+solicitud. Si falta `to`, se exporta hasta hoy.
+
+El rango usa la fecha en que se hizo la solicitud en hora de Bogotá. Por eso los totales
+pueden diferir de los de la pantalla de Estadísticas, que usa la fecha del servicio.
+El diálogo abre sus propios selectores de fechas vacíos. La exportación requiere conexión y
+carece de datos de demostración.
+
+El nombre del ZIP se lee de `Content-Disposition`. Si CORS impide leer el encabezado en
+la web, el nombre alternativo es `BiblioUPC_Exportacion_<hoy>.zip`.
+
+| Estado | Motivo                                             |
+| ------ | -------------------------------------------------- |
+| 400    | Fecha inválida o fecha final anterior a la inicial |
+| 403    | La cuenta carece del permiso de exportación        |
+| 503    | Falta configurar la exportación en el servidor     |
+
+El diálogo muestra el mensaje que devuelve el servidor. Si el 503 llega sin detalle útil,
+muestra «La exportación a Power BI no está configurada en el servidor.».

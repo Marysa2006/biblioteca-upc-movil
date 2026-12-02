@@ -21,3 +21,13 @@ export function mensajeErrorGuardar(error: Error): string {
   }
   return 'No pudimos guardar los cambios. Revisa tu conexión e inténtalo de nuevo.';
 }
+
+export function mensajeErrorPowerBi(error: Error): string {
+  if ('estado' in error && (error.estado === 400 || error.estado === 403 || error.estado === 503)) {
+    const { estado, message } = error;
+    const texto = message.trim();
+    if (texto && !texto.startsWith(`La API respondió ${estado} en `)) return message;
+    if (estado === 503) return 'La exportación a Power BI no está configurada en el servidor.';
+  }
+  return mensajeErrorGuardar(error);
+}

@@ -13,6 +13,7 @@ import { calcularIndicadores, HORAS_REFERENCIA_TABLET } from '@/utils/estadistic
 import {
   exportarBinarioBackend,
   exportarCsvBackend,
+  exportarPowerBi,
   exportarRegistrosCsv,
 } from '@/utils/exportarEstadisticas';
 import { exportarPdf } from '@/utils/exportarPdf';
@@ -91,4 +92,8 @@ export function useExportarXlsx() {
   return useMutation({
     mutationFn: (filtros: FiltrosEstadisticas) => exportarBinarioBackend(filtros, 'xlsx'),
   });
+}
+
+export function useExportarPowerBi() {
+  return useMutation({ mutationFn: exportarPowerBi });
 }
