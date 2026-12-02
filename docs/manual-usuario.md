@@ -8,7 +8,7 @@ BiblioUPC reúne en el celular los servicios de la biblioteca: consultar el cat�
 
 Para instalarla en un celular Android:
 
-1. Descarga el instalador desde el enlace en el Release v1.2.0. Hay dos: `biblioupc-v1.2.0.apk`, conectada a la biblioteca, y `biblioupc-v1.2.0-demo.apk`, con datos de ejemplo para mostrar la app sin tocar los datos reales. Los dos instalan la misma aplicación: si instalas uno, reemplaza al otro.
+1. Descarga el instalador desde el [Release v1.3.0](https://github.com/Marysa2006/biblioteca-upc-movil/releases/tag/v1.3.0). Hay dos: `biblioupc-v1.3.0.apk`, conectada a la biblioteca, y `biblioupc-v1.3.0-demo.apk`, con datos de ejemplo para mostrar la app sin tocar los datos reales. Los dos instalan la misma aplicación: si instalas uno, reemplaza al otro.
 2. Abre el archivo descargado. Si el celular lo pide, permite instalar aplicaciones de esta fuente.
 3. Toca **Instalar** y luego **Abrir**.
 
@@ -27,7 +27,7 @@ El tutorial no vuelve a salir solo. Para verlo otra vez, toca el botón de arrib
 La app usa los mismos datos que el portal web de la biblioteca: los servicios, los avisos, las guías, los espacios y tus solicitudes son los reales, y lo que haces en la app también se ve en la web.
 
 - **Mientras carga**, la pantalla muestra la forma de lo que va a aparecer, en gris.
-- **El servidor descansa cuando nadie lo usa.** La primera vez que abres la app en un rato, puede tardar hasta un minuto; mientras tanto aparece «Conectando con la biblioteca. La primera vez puede tardar hasta un minuto.».
+- **Si la conexión demora**, puede aparecer el aviso «Conectando con la biblioteca. La primera vez puede tardar hasta un minuto.».
 - **Sin internet o si el servidor no responde**, la pantalla lo dice y ofrece **Reintentar**. La app no inventa datos: las guías que guardaste sí se abren sin conexión.
 
 ## 2. Sin cuenta
@@ -190,12 +190,13 @@ Para actualizarlo, desliza hacia abajo; también se actualiza solo al volver a l
 
 1. **Solicitudes:** las solicitudes que llegan de la comunidad. Arriba, el selector **Reservas · Capacitaciones** elige cuáles ver.
    - Toca **Aprobar** para aceptar una.
-   - Toca **Rechazar** para negarla; pide el motivo.
+   - Para una reserva o capacitación, toca **Rechazar** o **Cancelar** según corresponda. Primero elige la **categoría del motivo** en el menú, por ejemplo, «Sin disponibilidad» o «Fuera del horario de atención». Después escribe el motivo. Sin categoría no puedes confirmar: la app te pide elegirla.
    - Toca **Otra fecha** para proponer otro día u hora.
    - En una capacitación aprobada, toca **Asignarme** o **Asignar responsable** para elegir quién la dicta y, cuando se haga, **Marcar como finalizada**.
    - El botón **Reservar para un tercero** reserva un espacio a nombre de otra persona: búscala en **Buscar por nombre, correo o identificación** (desde 3 caracteres) y elígela. Si tu cuenta no tiene permiso para buscar, escribe su correo institucional.
-2. **Agenda:** las citas de asesoría por día, por semana y por mes. Las que esperan respuesta se ven como **Pendiente**, y desde el detalle de la cita se **aprueban** (eligiendo quién la atiende: la administración, que aparece primero, o un facilitador) o se **rechazan** con un motivo; rechazarla libera el cupo de esa franja. Desde una cita del día se puede **Tomar asistencia**: la aplicación muestra un código QR para la sesión y el facilitador marca a mano a quien asistió. Quien asiste también puede registrarse escaneando ese QR desde su aplicación. Con **Registrar a mano**, elige **Con cuenta** para buscar a la persona por nombre, correo o identificación, o **Sin cuenta** para escribir sus datos.
+2. **Agenda:** las citas de asesoría por día, por semana y por mes. Las que esperan respuesta se ven como **Pendiente**, y desde el detalle de la cita se **aprueban** (eligiendo quién la atiende: la administración, que aparece primero, o un facilitador) o se **rechazan**. También puedes **cancelar** una cita. Al rechazar o cancelar, elige primero la **categoría del motivo** y después escribe el motivo. Sin categoría no puedes confirmar. Rechazar libera el cupo de esa franja. Desde una cita del día se puede **Tomar asistencia**: la aplicación muestra un código QR para la sesión y el facilitador marca a mano a quien asistió. Quien asiste también puede registrarse escaneando ese QR desde su aplicación. Con **Registrar a mano**, elige **Con cuenta** para buscar a la persona por nombre, correo o identificación, o **Sin cuenta** para escribir sus datos.
 3. **Préstamos:** la entrega y la devolución de tablets. Si hay préstamos vencidos, la pestaña muestra cuántos con un aviso. Los chips separan los préstamos:
+   - Para cancelar un préstamo reservado, toca **Cancelar préstamo** en la lista o en el detalle. Elige primero la **categoría del motivo**, como «No se recogió a tiempo», y después escribe el motivo. Sin categoría no puedes confirmar.
    - **Entregar:** los apartados. Toca **Registrar entrega**:
      1. Elige la tablet de la lista o toca **Escanear**. Solo aparecen las tablets libres durante todas las horas del préstamo; la tablet se asigna en este momento.
      2. Marca el estado y los accesorios, revisa la constancia con la persona y marca que acepta la responsabilidad.
@@ -237,6 +238,8 @@ Para actualizarlo, desliza hacia abajo; también se actualiza solo al volver a l
 - **Registrar tablet** (botón de abajo a la derecha) agrega una tablet nueva.
 - El menú **⋮** de cada tarjeta tiene **Editar** y el cambio de estado: **Enviar a mantenimiento** y luego **Marcar disponible**. Una tablet prestada se recibe en **Gestión → Préstamos**.
 
+Para cancelar un préstamo reservado, ve a **Gestión → Préstamos**.
+
 En **Inventario → Incidencias** puedes buscar por préstamo, persona, tablet o descripción y
 filtrar por tipo y fechas. Cada tarjeta indica qué pasó, cuándo y quién lo reportó.
 
@@ -248,7 +251,8 @@ filtrar por tipo y fechas. Cada tarjeta indica qué pasó, cuándo y quién lo r
 Arriba están las pestañas **Resumen**, **Servicios**, **Tablets**, **Calidad** y, con datos de prueba, **Registros**. Debajo, dos botones que valen para todas:
 
 - **Filtros:** el periodo (con los atajos **Este mes**, **Este semestre** y **Todo**, o las fechas **Desde** y **Hasta**) y listas para elegir el servicio, el tipo de usuario, el programa, la facultad, la sede y el periodo académico. Cada opción dice cuántas operaciones tiene. Los filtros elegidos aparecen debajo de los botones; la **✕** de cada uno lo quita y **Limpiar** los quita todos.
-- **Exportar.** Con la API puedes elegir **Excel (XLSX)**, **PDF** o **CSV**. El archivo respeta los filtros seleccionados. XLSX trae las hojas Resumen y Detalle, PDF trae el informe del Backend y CSV conserva el detalle con los indicadores al final. Con datos de prueba se ofrecen CSV y PDF generados en el celular.
+- **Exportar.** Con la app conectada puedes elegir **Excel (XLSX)**, **PDF** o **CSV**. El archivo respeta los filtros seleccionados. XLSX trae las hojas Resumen y Detalle, PDF trae el informe del Backend y CSV conserva el detalle con los indicadores al final. Con datos de prueba se ofrecen CSV y PDF generados en el celular.
+- **Power BI (ZIP)**, en ese mismo menú, descarga los 12 archivos para el tablero de Power BI. Puedes elegir **Desde** y **Hasta**. Si dejas **Desde** en blanco, incluye desde la primera solicitud. Si dejas **Hasta** en blanco, incluye hasta hoy. Las fechas corresponden al día en que se hizo la solicitud, por lo que los totales pueden diferir de los de esta pantalla. Solo funciona con la app conectada.
 
 En las tarjetas con dos vistas, toca el ícono de **dona**, **líneas** o **barras**. La app
 recuerda la elección de cada tarjeta. La leyenda muestra los valores y porcentajes en texto.
@@ -299,7 +303,6 @@ Los usuarios de esta tabla existen **solo en el instalador de demostración**. T
 
 ## 6. Limitaciones de esta versión
 
-- **El servidor descansa:** si nadie usa la app un rato, la primera carga puede tardar hasta un minuto.
 - **Egresados:** todavía no pueden crear su cuenta desde la app.
 - **Notificaciones:** los avisos de cada cambio se ven en **Notificaciones**, dentro de la app, y los recordatorios de Mi calendario llegan al celular. Los avisos que manda el servidor con la app cerrada llegarán en una versión siguiente.
 - **Catálogo:** la disponibilidad de los ejemplares se ve en la ficha del libro, en el catálogo de la biblioteca.

@@ -12,8 +12,8 @@
 ![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?logo=react&logoColor=black)
 ![React](https://img.shields.io/badge/React-19.3-61DAFB?logo=react&logoColor=black)
 ![Plataformas](https://img.shields.io/badge/plataformas-Android%20(iOS%20pendiente)-006139)
-![Release](https://img.shields.io/badge/Release-1.2.0-E5BC16)
-![Backend](https://img.shields.io/badge/API-Django%202.3.0-092E20?logo=django&logoColor=white)
+![Release](https://img.shields.io/badge/Release-1.3.0-E5BC16)
+![Backend](https://img.shields.io/badge/API-Django%202.4.0-092E20?logo=django&logoColor=white)
 
 </div>
 
@@ -27,7 +27,7 @@
 - [¿Para quién es?](#-para-quién-es)
 - [Funcionalidades](#-funcionalidades)
 - [Planificación](#-planificación)
-- [Estado del Release 1.2](#-estado-del-release-12)
+- [Estado del Release 1.3](#-estado-del-release-13)
 - [Arquitectura](#️-arquitectura)
 - [Stack tecnológico](#️-stack-tecnológico)
 - [Cómo empezar](#-cómo-empezar)
@@ -238,21 +238,16 @@ Prioridad: 1 = alta, 2 = media, 3 = baja. La columna *En la app* indica en qué 
 
 ---
 
-## ✅ Estado del Release 1.2
+## ✅ Estado del Release 1.3
 
-La versión **1.2.0** conecta la app con el **Backend en Django** (API 2.3.0, en Render): los servicios, el portal, las solicitudes de la comunidad y la operación del personal usan los datos reales, los mismos que ve el portal web. **Historias del plan: 28 de 28**, más las funciones plus, probadas con el APK conectado (#327).
+La versión **1.3.0** se alinea con el **Backend 2.4.0** y sigue conectada a Render. Los cambios son para el personal de la biblioteca. La comunidad sigue usando la app como antes.
 
-**Lo nuevo de la 1.2:**
+**Lo nuevo de la 1.3**
 
-| Función | Issues y PR |
-|---|---|
-| 🔌 La app conectada al Backend, módulo por módulo: sesión con renovación del token, portal, guías, notificaciones, parámetros, espacios, asesorías, capacitaciones, tablets, Mis solicitudes, personal, estadísticas y asistencia con QR | #318, #319, #321, #322, #231 |
-| 🧭 Estados como los del Backend y la web («Finalizada») y lo que la web tenía y la app no | #325 |
-| 🔗 Los enlaces de Koha y del repositorio salen del Backend | #326, #311 |
-| 🦴 Esqueletos de carga y aviso de servidor lento; sin datos inventados cuando el Backend falla | #330 |
-| 📈 Gráficas a elegir (dona, líneas o barras) y exportación en XLSX, PDF y CSV | #330 |
-| 🔎 Búsqueda de personas para reservar a nombre de otro y registrar asistencia; total de tablets y firma del personal desde el Backend | #329 |
-| 📄 Orientación de autoarchivo con el instructivo oficial de la biblioteca y su PDF | #331 |
+- **Categoría del motivo (#339).** Al rechazar o cancelar una asesoría, una reserva o una capacitación, o al cancelar un préstamo de tablet, el personal elige primero una categoría en el menú y después escribe el motivo. Hay 7 categorías para rechazar y 8 para cancelar, incluida «Cancelada por el usuario (pidió cancelar por teléfono o en persona)». Para cancelar un préstamo de tablet hay 9, incluida «No se recogió a tiempo».
+- **Exportación a Power BI (#340).** En **Estadísticas → Exportar → Power BI (ZIP)…**, elige **Desde** y **Hasta** o deja las fechas vacías para incluir todo hasta hoy. El ZIP trae los 12 archivos CSV del tablero y conserva el nombre que envía el servidor. Las fechas corresponden al día de la solicitud, por lo que los totales pueden diferir de los de Estadísticas. Las exportaciones en XLSX, PDF y CSV siguen disponibles.
+
+El [Release v1.2.0](https://github.com/Marysa2006/biblioteca-upc-movil/releases/tag/v1.2.0) conectó los módulos a Render, alineó los estados con la web y sumó gráficas, exportación, mejoras de carga, enlaces de Koha y del repositorio, búsqueda de personas, firma del personal, disponibilidad de tablets e instructivo de autoarchivo. Las 28 historias del plan y las funciones plus se probaron con el APK conectado (#327).
 
 <details>
 <summary><b>Lo que trajo la 1.1</b> (26 de noviembre de 2026)</summary>
@@ -280,19 +275,17 @@ Además, se quitó el servicio «Préstamo de computadores», que no llegó a im
 
 ### Limitaciones conocidas
 
-- **El servidor descansa:** Render apaga el Backend cuando nadie lo usa; la primera carga puede tardar hasta un minuto. Antes de una demostración, abre `https://backend-biblioteca-njx5.onrender.com/api/v1/health/`.
-- **Datos de la biblioteca por confirmar:** las tablets cargadas son de prueba (`TAB-001` a `TAB-004`), y los textos de servicios, espacios, temas, líneas y guías esperan la revisión de la bibliotecóloga.
+- **Power BI:** la exportación solo funciona con la app conectada al servidor.
 - **Egresados:** el Backend todavía no tiene ese tipo de cuenta, así que no pueden registrarse.
 - **Notificaciones:** los avisos de cada cambio llegan del Backend y se ven dentro de la app; los recordatorios son locales del celular. El push con la app cerrada queda para después.
-- **Koha:** la disponibilidad de los ejemplares se ve en la ficha del libro; falta el acceso del personal (`KOHA_STAFF_URL`, #328) y la API de Koha (#165).
+- **Koha:** la disponibilidad de los ejemplares se ve en la ficha del libro. El acceso del personal a Koha aparece en Gestión cuando el Backend publique su dirección (`KOHA_STAFF_URL`; hoy `staff_url` llega vacío). La consulta de disponibilidad por API sigue en el #165.
 - **Solo Android:** ver [¿Y en iPhone?](#y-en-iphone).
 
 ### Lo que sigue
 
 | Issue | Qué |
 |---|---|
-| #328 | Lo pendiente del Backend, el Frontend web y la biblioteca: Koha del personal, servidor despierto, tabla común de estados e indicadores, inventario real de tablets |
-| #298 | Build de desarrollo (para lo que Expo Go no trae) |
+| #298 | Build de desarrollo para la Versión 1.4 |
 | #165 | API de Koha para la disponibilidad de ejemplares (depende del ingeniero de Koha) |
 | — | Cuentas de egresados y push desde el servidor, cuando el Backend los publique |
 
@@ -316,7 +309,7 @@ flowchart LR
     APP -.->|búsqueda| DSPACE
 ```
 
-- La app **no tiene base de datos propia**: consume la API del equipo de Backend (`https://backend-biblioteca-njx5.onrender.com/api/v1`, versión 2.3.0).
+- La app **no tiene base de datos propia**: consume la API del equipo de Backend (`https://backend-biblioteca-njx5.onrender.com/api/v1`, versión 2.4.0).
 - Las pantallas **no llaman directamente al backend**: toda llamada pasa por `src/api`, y `src/api/backend/` traduce el contrato de cada módulo.
 - Koha y DSpace se **enlazan**, no se duplican. Sus direcciones las publica el Backend.
 
@@ -370,12 +363,12 @@ Escanea el código QR de la terminal con Expo Go. El celular y el computador deb
 
 ### Instalar el APK (Android)
 
-Para usar la app sin Expo Go ni computador, instala uno de los dos APK del [Release v1.2.0](https://github.com/Marysa2006/biblioteca-upc-movil/releases/tag/v1.2.0):
+Para usar la app sin Expo Go ni computador, instala uno de los dos APK del [Release v1.3.0](https://github.com/Marysa2006/biblioteca-upc-movil/releases/tag/v1.3.0):
 
 | Archivo | Qué trae |
 |---|---|
-| `biblioupc-v1.2.0.apk` | **La app conectada** al Backend: se entra con la cuenta institucional y los datos son los reales |
-| `biblioupc-v1.2.0-demo.apk` | **Demostración** con datos de prueba: se entra con los usuarios de abajo y lo que se crea se borra al cerrar la app |
+| `biblioupc-v1.3.0.apk` | **La app conectada** al Backend (perfil `integracion`). Se entra con la cuenta institucional y los datos son los reales. |
+| `biblioupc-v1.3.0-demo.apk` | **Demostración** con datos de prueba (perfil `preview`). Se entra con los usuarios de abajo y lo que se crea se borra al cerrar la app. |
 
 1. Descarga el APK en el celular (o abre el enlace de un build más reciente en [expo.dev](https://expo.dev/accounts/biblioupc/projects/biblioteca-upc-movil/builds)) y toca **Install**.
 2. Abre el `.apk` descargado. Si Android lo pide, permite instalar apps de esa fuente; si Play Protect avisa de una app no reconocida, elige **Más detalles → Instalar de todas formas**.
@@ -491,7 +484,7 @@ biblioteca-upc-movil/
 |---|---|
 | [Manual de usuario](docs/manual-usuario.md) | Cómo se usa la app: qué hace cada pantalla, con capturas. Es lo que se entrega a la biblioteca. |
 | [Guía técnica](docs/guia-tecnica.md) | Cómo está hecha la app: arquitectura, datos, programación, especificaciones de diseño, cómo generar el APK y cómo publicar una versión. Para quien desarrolle, mantenga o integre. |
-| [Integración con el Backend](docs/integracion-backend.md) | Cómo se conectó cada módulo con la API (versiones 2.1.0 a 2.3.0): rutas, campos, lo que adapta la app, lo que se pidió al Backend y lo que falta. Para quien mantenga la conexión con el servidor. |
+| [Integración con el Backend](docs/integracion-backend.md) | Cómo se conectó cada módulo con la API, desde la integración inicial hasta los cambios de Backend 2.4.0. Para quien mantenga la conexión con el servidor. |
 | [Paleta de colores](docs/paleta-colores.md) | Los colores y la tipografía exactos, tomados del manual de identidad de la UPC. |
 | [Spike de cámara](docs/spike-camara.md) | La prueba del escáner de códigos (HU-31 y HU-32). |
 
