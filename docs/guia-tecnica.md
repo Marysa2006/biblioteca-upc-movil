@@ -503,6 +503,15 @@ temáticas»):
 | Gestión → Portal (revisión de la 1.1)                | `MenuAdministracion`                                               | Tres grupos: Publicaciones, Servicios (temas, líneas y Espacios, en `administracion/espacios`) y Configuración            |
 | Préstamo de tablets, firma y constancia (#253, #310) | Ver la sección siguiente                                           |                                                                                                                           |
 
+### Lo nuevo de la versión 1.3, por dónde buscarlo
+
+| Función | Dónde está | En pocas palabras |
+| ------- | ---------- | ----------------- |
+| Categoría del motivo (#339) | `src/utils/motivos.ts`, `useCategoriaMotivo()` en `src/components/personal/CampoCategoriaMotivo.tsx` | Se exige en las siete acciones del personal y se envía como `reason_category`. Hay 7 opciones para rechazo, 8 para cancelación y 9 para cancelar un préstamo de tablet. |
+| Exportación a Power BI (#340) | `src/components/estadisticas/DialogoPowerBi.tsx`, `exportarPowerBi()` en `src/utils/exportarEstadisticas.ts`, `mensajeErrorPowerBi()` en `src/utils/errores.ts` | Descarga un ZIP con 12 CSV y el nombre del servidor. El rango opcional usa la fecha de la solicitud. Requiere conexión. |
+
+El contrato de ambas funciones está en las [§11](integracion-backend.md#11-categoría-del-motivo-en-backend-240) y [§12](integracion-backend.md#12-exportación-a-power-bi-backend-240) de Integración con el Backend.
+
 ### Lo nuevo de la versión 1.2, por dónde buscarlo
 
 | Función                                  | Dónde está                                                            | En pocas palabras                                                                       |
@@ -841,9 +850,9 @@ El orden importa. Saltarse un paso deja el README apuntando a un Release que no 
 **1. Sube la versión en los tres sitios:**
 
 ```
-app.json          → "version": "1.2.0"
-package.json      → "version": "1.2.0"
-package-lock.json → "version": "1.2.0"  y  packages[""].version: "1.2.0"
+app.json          → "version": "1.3.0"
+package.json      → "version": "1.3.0"
+package-lock.json → "version": "1.3.0"  y  packages[""].version: "1.3.0"
 ```
 
 Tienen que coincidir los tres para que **el APK, la etiqueta y el Release digan la misma
@@ -864,15 +873,15 @@ Las dos ramas no se fusionan igual:
 
 ```bash
 git switch main && git pull
-git tag -a v1.2.0 -m "v1.2.0 · Versión 1.2"
-git push origin v1.2.0
+git tag -a v1.3.0 -m "v1.3.0 · Versión 1.3"
+git push origin v1.3.0
 ```
 
 **5. Publica el Release** con los APK adjuntos y las notas. Los archivos siguen la convención
-`biblioupc-v1.2.0.apk` (perfil `integracion`) y `biblioupc-v1.2.0-demo.apk` (perfil `preview`).
+`biblioupc-v1.3.0.apk` (perfil `integracion`) y `biblioupc-v1.3.0-demo.apk` (perfil `preview`).
 Los APK se generan **después** de subir la versión, para que digan la misma.
 
-**6. Recién entonces reparte el APK.** El README enlaza a `releases/tag/v1.2.0`; hasta que el
+**6. Recién entonces reparte el APK.** El README enlaza a `releases/tag/v1.3.0`; hasta que el
 Release exista, ese enlace da 404.
 
 ### Las ramas
@@ -1018,17 +1027,17 @@ Son las que más rompen la app, y casi ninguna da un error claro:
 
 ## Anexo: la integración con el Backend
 
-Desde la versión 1.2, **la app se entrega conectada** al Backend en Render (versión **2.3.0**, al
-25 de noviembre de 2026): los 19 módulos usan la API en el APK del perfil `integracion`. El APK
+Desde la versión 1.2, **la app se entrega conectada** al Backend en Render. La 1.3.0 usa
+el Backend **2.4.0**. Los 19 módulos usan la API en el APK del perfil `integracion`. El APK
 `preview` sigue con datos de prueba para las demostraciones.
 
 - **Lo que adapta la app por su cuenta** (rutas en inglés con `/api/v1/`, inicio de sesión con
   `access` y `refresh`, paginación, días de la semana, nombres de campos y estados) va en
   `src/api/cliente.ts` y en los adaptadores de `src/api/backend/`.
-- **El inventario completo**, módulo por módulo, con lo que se adaptó y lo que se pidió al Backend
-  (versiones 2.1.0 a 2.3.0), está en [Integración con el Backend](integracion-backend.md).
-- **Lo que falta de otros equipos** está en el issue #328: la URL de Koha para el personal, que el
-  servidor quede despierto para las demostraciones, y la respuesta del Frontend web sobre estados,
-  indicadores y diseño.
+- **El inventario completo**, módulo por módulo, con las adaptaciones y los cambios hasta Backend
+  2.4.0, está en [Integración con el Backend](integracion-backend.md).
+- **Koha:** `/portal/koha-opac/` todavía responde `staff_url: null` (falta `KOHA_STAFF_URL`
+  en Render); la app muestra el acceso del personal en Gestión apenas llegue. La consulta de
+  disponibilidad por API sigue en el #165.
 - **Para después:** las cuentas de egresados (el Backend no tiene ese tipo de usuario) y el push
   desde el servidor.
