@@ -489,20 +489,6 @@ temáticas»):
 - **CSV:** las columnas Temática, Tiempo de respuesta (h) y Duración del préstamo (h) van al final,
   con coma decimal, para no mover las de antes.
 
-### Lo nuevo de la versión 1.1, por dónde buscarlo
-
-| Función                                              | Dónde está                                                         | En pocas palabras                                                                                                         |
-| ---------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Registro de cuentas (#203, #294)                     | `src/app/registro.tsx`, `src/utils/registro.ts`                    | Nombres, cédula, correo, tipo, sede y, para estudiantes, facultad y programa de la lista; acepta la autorización de datos |
-| Formularios por pasos (#251)                         | `PasosFormulario`, `camposDelPaso()` (`src/utils/pasos.ts`)        | Solicitud · Tus datos · Términos; Enviar solo en el último                                                                |
-| Tutorial de Upecito (#261, #267)                     | `src/app/tutorial.tsx`, `src/components/tutorial/`                 | La primera vez en el celular; el del personal muestra sus secciones de Gestión                                            |
-| Dashboard del personal (#306)                        | `src/app/(personal)/panel.tsx`, `usePanel()`, `src/utils/panel.ts` | Cifras del día, resumen por área, lo pendiente y la afluencia semanal; reutiliza las claves de cada módulo                |
-| Estadísticas (#259, #307)                            | `src/app/(personal)/estadisticas.tsx`, `src/utils/estadisticas.ts` | Ver «Las estadísticas»                                                                                                    |
-| Fotos de Inicio (#290)                               | `src/app/administracion/fotos-inicio.tsx`, `src/types/inicio.ts`   | Hasta 5 publicadas, con orden y descripción; sin fotos o sin internet, las del APK                                        |
-| Guías en PDF (#297, #303)                            | `src/app/administracion/guia.tsx`, `src/hooks/useGuias.ts`         | Ver «Las guías»                                                                                                           |
-| Gestión → Portal (revisión de la 1.1)                | `MenuAdministracion`                                               | Tres grupos: Publicaciones, Servicios (temas, líneas y Espacios, en `administracion/espacios`) y Configuración            |
-| Préstamo de tablets, firma y constancia (#253, #310) | Ver la sección siguiente                                           |                                                                                                                           |
-
 ### Lo nuevo de la versión 1.3, por dónde buscarlo
 
 | Función | Dónde está | En pocas palabras |
@@ -526,6 +512,20 @@ El contrato de ambas funciones está en las [§11](integracion-backend.md#11-cat
 | Enlaces de Koha y del repositorio (#326) | `useEnlacesKoha()`, `usePortalAutoarchivo()`                          | Salen del Backend; ya no hay URLs fijas en la app                                       |
 | Instructivo de autoarchivo (#331)        | `src/api/autoarchivo.ts`, `src/app/autoarchivo.tsx`                   | La sección opcional `## Instructivo` del cuerpo de la página trae el PDF                |
 | Bienvenida de Upecito (#330)             | `CarruselInicio`                                                      | Sin fotos publicadas o si falla la consulta                                             |
+
+### Lo nuevo de la versión 1.1, por dónde buscarlo
+
+| Función                                              | Dónde está                                                         | En pocas palabras                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Registro de cuentas (#203, #294)                     | `src/app/registro.tsx`, `src/utils/registro.ts`                    | Nombres, cédula, correo, tipo, sede y, para estudiantes, facultad y programa de la lista; acepta la autorización de datos |
+| Formularios por pasos (#251)                         | `PasosFormulario`, `camposDelPaso()` (`src/utils/pasos.ts`)        | Solicitud · Tus datos · Términos; Enviar solo en el último                                                                |
+| Tutorial de Upecito (#261, #267)                     | `src/app/tutorial.tsx`, `src/components/tutorial/`                 | La primera vez en el celular; el del personal muestra sus secciones de Gestión                                            |
+| Dashboard del personal (#306)                        | `src/app/(personal)/panel.tsx`, `usePanel()`, `src/utils/panel.ts` | Cifras del día, resumen por área, lo pendiente y la afluencia semanal; reutiliza las claves de cada módulo                |
+| Estadísticas (#259, #307)                            | `src/app/(personal)/estadisticas.tsx`, `src/utils/estadisticas.ts` | Ver «Las estadísticas»                                                                                                    |
+| Fotos de Inicio (#290)                               | `src/app/administracion/fotos-inicio.tsx`, `src/types/inicio.ts`   | Hasta 5 publicadas, con orden y descripción; sin fotos o sin internet, las del APK                                        |
+| Guías en PDF (#297, #303)                            | `src/app/administracion/guia.tsx`, `src/hooks/useGuias.ts`         | Ver «Las guías»                                                                                                           |
+| Gestión → Portal (revisión de la 1.1)                | `MenuAdministracion`                                               | Tres grupos: Publicaciones, Servicios (temas, líneas y Espacios, en `administracion/espacios`) y Configuración            |
+| Préstamo de tablets, firma y constancia (#253, #310) | Ver la sección siguiente                                           |                                                                                                                           |
 
 ### El préstamo de tablets (HU-22 a HU-24, HU-31 y #310)
 
