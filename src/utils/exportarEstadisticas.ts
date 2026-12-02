@@ -12,11 +12,12 @@ import {
   agregarIndicadoresAlCsv,
   BOM_UTF8,
   nombreArchivoCsv,
+  nombreDesdeContentDisposition,
   registrosACsv,
   SEPARADOR_CSV,
 } from '@/utils/estadisticas';
 import type { FiltrosEstadisticas, IndicadoresUso, RegistroUso } from '@/types';
-import { descargarEstadisticas } from '@/api/estadisticas';
+import { descargarEstadisticas, descargarPowerBi } from '@/api/estadisticas';
 
 async function guardarYCompartirCsv(datos: string) {
   const nombre = nombreArchivoCsv(hoyISO());
@@ -85,8 +86,33 @@ export async function exportarBinarioBackend(
     formato === 'pdf'
       ? 'application/pdf'
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  return guardarYCompartirBinario(buffer, archivo, {
+    mimeType,
+    dialogTitle: 'Compartir estadísticas',
+  });
+}
+
+export async function exportarPowerBi(rango: Parameters<typeof descargarPowerBi>[0]) {
+  const respuesta = await descargarPowerBi(rango);
+  const buffer = await leerDescarga(() => respuesta.arrayBuffer());
+  // En web, CORS puede dejar Content-Disposition fuera de los encabezados visibles.
+  const archivo =
+    nombreDesdeContentDisposition(respuesta.headers.get('content-disposition')) ??
+    `BiblioUPC_Exportacion_${hoyISO()}.zip`;
+  return guardarYCompartirBinario(buffer, archivo, {
+    mimeType: 'application/zip',
+    UTI: 'public.zip-archive',
+    dialogTitle: 'Compartir la exportación a Power BI',
+  });
+}
+
+async function guardarYCompartirBinario(
+  buffer: ArrayBuffer,
+  archivo: string,
+  opciones: { mimeType: string; dialogTitle: string; UTI?: string },
+) {
   if (typeof document !== 'undefined') {
-    const url = URL.createObjectURL(new Blob([buffer], { type: mimeType }));
+    const url = URL.createObjectURL(new Blob([buffer], { type: opciones.mimeType }));
     const enlace = document.createElement('a');
     enlace.href = url;
     enlace.download = archivo;
@@ -98,7 +124,6 @@ export async function exportarBinarioBackend(
   destino.create({ overwrite: true });
   destino.writeSync(new Uint8Array(buffer));
   const compartido = await Sharing.isAvailableAsync();
-  if (compartido)
-    await Sharing.shareAsync(destino.uri, { mimeType, dialogTitle: 'Compartir estadísticas' });
+  if (compartido) await Sharing.shareAsync(destino.uri, opciones);
   return { archivo, compartido };
 }

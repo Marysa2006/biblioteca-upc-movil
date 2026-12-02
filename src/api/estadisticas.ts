@@ -74,6 +74,14 @@ export function descargarEstadisticas(
   return peticionRespuesta(`/statistics/export/${consultaEstadisticas(filtros, formato)}`);
 }
 
+export function descargarPowerBi({ desde, hasta }: { desde?: string; hasta?: string }) {
+  const parametros = new URLSearchParams();
+  if (desde) parametros.set('from', desde);
+  if (hasta) parametros.set('to', hasta);
+  const consulta = parametros.toString();
+  return peticionRespuesta(`/statistics/powerbi/${consulta ? `?${consulta}` : ''}`);
+}
+
 /** Hoy en la hora del celular, 'AAAA-MM-DD'. */
 function hoy(): string {
   return hoyISO();
