@@ -16,6 +16,7 @@ import { CampoDesplegable } from '@/components/ui';
 import { colores, espacio, fuentes, radio } from '@/theme';
 import type { FiltrosEstadisticas } from '@/types';
 import { sumarMeses } from '@/utils/calendario';
+import { MESES_ATRAS, motivoFechaDesde, motivoFechaHasta } from '@/utils/estadisticas';
 import { hoyISO } from '@/utils/fechas';
 import {
   CAMPOS_FILTRO,
@@ -27,9 +28,6 @@ import {
   type OpcionesFiltros,
   type PeriodoRapido,
 } from '@/utils/filtrosEstadisticas';
-
-/** Hasta cuántos meses atrás se ofrece el calendario del periodo. */
-const MESES_ATRAS = 12;
 
 const ATAJOS: { valor: PeriodoRapido; etiqueta: string }[] = [
   { valor: 'mes', etiqueta: 'Este mes' },
@@ -47,21 +45,15 @@ type Props = {
   campos?: typeof CAMPOS_FILTRO;
 };
 
-export function FiltrosIndicadores({ filtros, onCambiar, opciones, campos = CAMPOS_FILTRO }: Props) {
+export function FiltrosIndicadores({
+  filtros,
+  onCambiar,
+  opciones,
+  campos = CAMPOS_FILTRO,
+}: Props) {
   const hoy = hoyISO();
   const atajo = periodoRapidoDe(filtros, hoy);
   const cambiar = (cambio: Partial<FiltrosEstadisticas>) => onCambiar({ ...filtros, ...cambio });
-
-  const motivoDesde = (fecha: string) => {
-    if (fecha > hoy) return 'Es una fecha futura.';
-    if (filtros.hasta && fecha > filtros.hasta) return 'Es después de la fecha final.';
-    return null;
-  };
-  const motivoHasta = (fecha: string) => {
-    if (fecha > hoy) return 'Es una fecha futura.';
-    if (filtros.desde && fecha < filtros.desde) return 'Es antes de la fecha inicial.';
-    return null;
-  };
 
   return (
     <View style={estilos.panel}>
@@ -118,7 +110,7 @@ export function FiltrosIndicadores({ filtros, onCambiar, opciones, campos = CAMP
             etiqueta="Desde"
             valor={filtros.desde ?? ''}
             onCambiar={(fecha) => cambiar({ desde: fecha || undefined })}
-            motivoNoElegible={motivoDesde}
+            motivoNoElegible={(fecha) => motivoFechaDesde(fecha, hoy, filtros.hasta)}
             mesMinimo={sumarMeses(hoy, -MESES_ATRAS)}
             mesMaximo={hoy}
             mesInicial={filtros.hasta ?? hoy}
@@ -130,7 +122,7 @@ export function FiltrosIndicadores({ filtros, onCambiar, opciones, campos = CAMP
             etiqueta="Hasta"
             valor={filtros.hasta ?? ''}
             onCambiar={(fecha) => cambiar({ hasta: fecha || undefined })}
-            motivoNoElegible={motivoHasta}
+            motivoNoElegible={(fecha) => motivoFechaHasta(fecha, hoy, filtros.desde)}
             mesMinimo={sumarMeses(hoy, -MESES_ATRAS)}
             mesMaximo={hoy}
             mesInicial={filtros.desde ?? hoy}

@@ -38,6 +38,7 @@ import { registrarEvento } from './historial';
 import { crearNotificacion } from './notificaciones';
 import { obtenerParametros, obtenerPlazoCancelacion } from './parametros';
 import { buscarEnDirectorio } from './usuarios';
+import { motivoParaHistorial, type CategoriaMotivo } from '@/utils/motivos';
 
 /** Copia mutable: con mocks, las decisiones se ven durante la sesión de la app. */
 let reservas: Reserva[] = RESERVAS.map((reserva) => ({ ...reserva }));
@@ -182,10 +183,12 @@ export async function decidirReserva(
   decision: DecisionReserva,
   motivo?: string,
   cambios?: CambiosReserva,
+  categoria?: CategoriaMotivo,
 ): Promise<Reserva> {
+  const requiereMotivo = decision === 'rechazar' || decision === 'cancelar';
   if (usaApi('reservas')) {
     const reason = motivo?.trim();
-    if ((decision === 'rechazar' || decision === 'cancelar') && !reason) {
+    if (requiereMotivo && !reason) {
       throw new ErrorApi(400, 'El motivo es obligatorio para rechazar o cancelar.');
     }
     if (decision === 'nueva_fecha' && !cambios?.fecha) {
@@ -203,13 +206,16 @@ export async function decidirReserva(
       });
     }
     const accion = { aprobar: 'approve', rechazar: 'reject', cancelar: 'cancel' }[decision];
-    return guardarReservaPersonal(`${ruta}${accion}/`, 'POST', { reason });
+    return guardarReservaPersonal(`${ruta}${accion}/`, 'POST', {
+      reason,
+      reason_category: requiereMotivo ? categoria : undefined,
+    });
   }
   const indice = reservas.findIndex((reserva) => reserva.id === id);
   if (indice === -1) {
     throw new ErrorApi(404, 'La solicitud no existe.');
   }
-  if ((decision === 'rechazar' || decision === 'cancelar') && !motivo?.trim()) {
+  if (requiereMotivo && !motivo?.trim()) {
     throw new ErrorApi(400, 'El motivo es obligatorio para rechazar o cancelar.');
   }
 
@@ -265,7 +271,7 @@ export async function decidirReserva(
     actualizada.estado,
     'Personal de la biblioteca',
     [
-      motivo?.trim(),
+      motivoParaHistorial(motivo?.trim() ?? '', requiereMotivo ? categoria : undefined),
       decision === 'nueva_fecha'
         ? `Nueva fecha: ${actualizada.fecha} de ${actualizada.horaInicio} a ${actualizada.horaFin}.`
         : '',

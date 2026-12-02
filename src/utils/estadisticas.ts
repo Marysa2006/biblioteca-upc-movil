@@ -335,6 +335,45 @@ export function nombreArchivoCsv(hoy: string): string {
   return `estadisticas-${hoy}.csv`;
 }
 
+export const MESES_ATRAS = 12;
+
+export function motivoFechaDesde(fecha: string, hoy: string, hasta?: string): string | null {
+  if (fecha > hoy) return 'Es una fecha futura.';
+  if (hasta && fecha > hasta) return 'Es después de la fecha final.';
+  return null;
+}
+
+export function motivoFechaHasta(fecha: string, hoy: string, desde?: string): string | null {
+  if (fecha > hoy) return 'Es una fecha futura.';
+  if (desde && fecha < desde) return 'Es antes de la fecha inicial.';
+  return null;
+}
+
+export function nombreDesdeContentDisposition(encabezado: string | null): string | null {
+  if (!encabezado) return null;
+
+  let nombre: string | undefined;
+  let nombreUtf8: string | undefined;
+  const parametros = /(?:^|;)\s*([\w*-]+)\s*=\s*(?:"([^"]*)"|([^;]*))/g;
+  for (const [, clave, entreComillas, sinComillas] of encabezado.matchAll(parametros)) {
+    const valor = entreComillas ?? sinComillas.trim();
+    if (clave.toLowerCase() === 'filename') nombre ??= valor;
+    if (clave.toLowerCase() === 'filename*' && /^utf-8'[^']*'/i.test(valor)) {
+      try {
+        nombreUtf8 ??= decodeURIComponent(valor.replace(/^utf-8'[^']*'/i, ''));
+      } catch {
+        // Si la codificación es inválida, se puede usar filename.
+      }
+    }
+  }
+
+  for (const candidato of [nombreUtf8, nombre]) {
+    const base = candidato?.split(/[/\\]/).at(-1)?.trim();
+    if (base && base !== '.' && base !== '..' && !base.includes('\0')) return base;
+  }
+  return null;
+}
+
 export function indicadoresDeFinalizacion({ total, porEstado }: IndicadoresUso) {
   // StatisticsPage (web): suma las etiquetas Finalizada o Cancelada/Rechazada
   // respectivamente y redondea 100 × suma / total.

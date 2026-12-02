@@ -81,6 +81,7 @@ import { datosDeSolicitante, registrarUso } from './estadisticas';
 import { estadoDePrestamo, registrarEvento } from './historial';
 import { crearNotificacion } from './notificaciones';
 import { obtenerParametros } from './parametros';
+import { motivoParaHistorial, type CategoriaMotivo } from '@/utils/motivos';
 
 /** Copias mutables: con mocks, lo que se crea, edita o presta se ve durante la sesión. */
 let tablets: Tablet[] = TABLETS.map((tablet) => ({ ...tablet }));
@@ -155,7 +156,11 @@ export async function cancelarMiPrestamo(
   );
 }
 
-export async function cancelarPrestamoPersonal(id: string, motivo: string): Promise<Prestamo> {
+export async function cancelarPrestamoPersonal(
+  id: string,
+  motivo: string,
+  categoria?: CategoriaMotivo,
+): Promise<Prestamo> {
   const reason = motivo.trim();
   if (!reason) throw new ErrorApi(400, 'Indica el motivo de la cancelación.');
   if (usaApi('tablets')) {
@@ -163,7 +168,7 @@ export async function cancelarPrestamoPersonal(id: string, motivo: string): Prom
     return prestamoPersonalDesdeBackend(
       await peticion<PrestamoPersonalBackend>(`${ruta}cancel/`, {
         method: 'POST',
-        body: JSON.stringify({ reason }),
+        body: JSON.stringify({ reason, reason_category: categoria }),
       }),
     );
   }
@@ -175,10 +180,16 @@ export async function cancelarPrestamoPersonal(id: string, motivo: string): Prom
     prestamo,
     reason,
     useSesion.getState().usuario?.nombre ?? 'Personal de la biblioteca',
+    categoria,
   );
 }
 
-function cancelarPrestamoSimulado(prestamo: Prestamo, reason: string, autor: string) {
+function cancelarPrestamoSimulado(
+  prestamo: Prestamo,
+  reason: string,
+  autor: string,
+  categoria?: CategoriaMotivo,
+) {
   const id = prestamo.id;
   const cancelado: Prestamo = { ...prestamo, estado: 'cancelado' };
   prestamos = prestamos.map((actual) => (actual.id === id ? cancelado : actual));
@@ -188,7 +199,13 @@ function cancelarPrestamoSimulado(prestamo: Prestamo, reason: string, autor: str
     titulo: 'Préstamo de tablet cancelado',
     mensaje: reason,
   });
-  registrarEvento('prestamo', id, estadoDePrestamo('cancelado'), autor, reason);
+  registrarEvento(
+    'prestamo',
+    id,
+    estadoDePrestamo('cancelado'),
+    autor,
+    motivoParaHistorial(reason, categoria),
+  );
   registrarUso({
     id: `uso-prestamo-${id}`,
     servicio: 'tablets',

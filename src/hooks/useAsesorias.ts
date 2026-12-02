@@ -37,6 +37,7 @@ import {
 import { claves } from '@/api/claves';
 import { useSesion } from '@/store/sesion';
 import type { NuevaSolicitudCita } from '@/types';
+import type { CategoriaMotivo } from '@/utils/motivos';
 
 /** Para que la pantalla de HU-15 (María) tipe la agenda sin importar de src/api. */
 export type { CitaAgenda } from '@/api/asesorias';
@@ -227,7 +228,8 @@ export function useAprobarCita() {
      */
     mutationFn: (entrada: string | ({ id: string } & AprobacionCita)) => {
       if (!usuario) throw new Error('No hay sesión');
-      if (typeof entrada === 'string') return aprobarCitaConDatos(usuario, entrada, { facilitadorId: usuario.id });
+      if (typeof entrada === 'string')
+        return aprobarCitaConDatos(usuario, entrada, { facilitadorId: usuario.id });
       const { id, ...aprobacion } = entrada;
       return aprobarCitaConDatos(usuario, id, aprobacion);
     },
@@ -244,9 +246,17 @@ export function useRechazarCita() {
   const usuario = useSesion((estado) => estado.usuario);
 
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => {
+    mutationFn: ({
+      id,
+      motivo,
+      categoria,
+    }: {
+      id: string;
+      motivo: string;
+      categoria?: CategoriaMotivo;
+    }) => {
       if (!usuario) throw new Error('No hay sesión');
-      return rechazarCita(usuario, id, motivo);
+      return rechazarCita(usuario, id, motivo, categoria);
     },
     onSuccess: refrescar,
   });
@@ -256,7 +266,15 @@ export function useCancelarCitaPersonal() {
   const refrescar = useRefrescarCitas();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => cancelarCitaPersonal(id, motivo),
+    mutationFn: ({
+      id,
+      motivo,
+      categoria,
+    }: {
+      id: string;
+      motivo: string;
+      categoria?: CategoriaMotivo;
+    }) => cancelarCitaPersonal(id, motivo, categoria),
     onSuccess: () => {
       refrescar();
       queryClient.invalidateQueries({ queryKey: claves.estadisticasTodas });

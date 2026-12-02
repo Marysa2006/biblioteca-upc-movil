@@ -524,21 +524,27 @@ function BarraAcciones({
         solicitud={solicitud}
         guardando={rechazar.isPending || cerrar.isPending || cancelar.isPending}
         mensajeError={errorDialogo}
-        onConfirmar={(texto, participantesReales) =>
+        listaMotivo={
+          dialogo === 'rechazar' ? 'rechazo' : dialogo === 'cancelar' ? 'cancelacion' : undefined
+        }
+        onConfirmar={(texto, categoria) =>
           dialogo === 'rechazar'
             ? rechazar.mutate(
-                { id: solicitud.id, motivo: texto },
+                { id: solicitud.id, motivo: texto, categoria },
                 { onSuccess: listo(avisoCapacitacion('rechazar', solicitud)) },
               )
             : dialogo === 'cancelar'
               ? cancelar.mutate(
-                  { id: solicitud.id, motivo: texto },
+                  { id: solicitud.id, motivo: texto, categoria },
                   { onSuccess: listo('Cancelaste la capacitación. Le avisamos a la persona.') },
                 )
-              : cerrar.mutate(
-                  { id: solicitud.id, resultado: texto, participantesReales },
-                  { onSuccess: listo(avisoCapacitacion('cerrar', solicitud)) },
-                )
+              : undefined
+        }
+        onConfirmarResultado={(resultado, participantesReales) =>
+          cerrar.mutate(
+            { id: solicitud.id, resultado, participantesReales },
+            { onSuccess: listo(avisoCapacitacion('cerrar', solicitud)) },
+          )
         }
         onCerrar={() => setDialogo(null)}
       />
