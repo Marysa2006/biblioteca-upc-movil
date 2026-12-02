@@ -1,22 +1,11 @@
-/**
- * Registrar la asistencia a una asesoría con el QR del facilitador (HU-32, función plus).
- * Pantalla apilada de la comunidad; se abre con ?citaId desde Mis citas o desde el detalle de
- * la asesoría en Mis solicitudes (BotonRegistrarAsistencia).
- * - CA1: escanea el QR vigente y, al registrarse, muestra la confirmación en el mismo lugar.
- * - CA2: si el QR venció, la asistencia está cerrada o es de otra sesión, dice el motivo y deja
- *   escanear otra vez. El QR de otra cita se rechaza aquí, antes de enviarlo.
- * - CA3: si ya se registró, lo dice y no vuelve a enviar.
- * - CA4: sin permiso de cámara, EscanerCodigos explica para qué se usa y lleva a los ajustes.
- * Pide sesión. Solo funciona mientras se puede tomar la asistencia (puedeTomarAsistencia).
- *
- * Patrón de datos: useMisCitas(), useAsistencia() y useRegistrarAsistenciaQr() (src/hooks).
- */
+/** Escáner de asistencia de la comunidad (HU-32), desde Inicio o una solicitud. */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 
 import { EscanerCodigos, type LecturaCodigo } from '@/components/camara/EscanerCodigos';
+import { usaApi } from '@/api/cliente';
 import { InvitarSesion } from '@/components/reservas/InvitarSesion';
 import {
   AvisoError,
@@ -27,30 +16,26 @@ import {
   Pantalla,
   Upecito,
 } from '@/components/ui';
-import { useMisCitas } from '@/hooks/useAsesorias';
+import { useMisSolicitudes } from '@/hooks/useSolicitudes';
 import { useAsistencia, useRegistrarAsistenciaQr } from '@/hooks/useAsistencia';
 import { useSesion } from '@/store/sesion';
 import { colores, espacio, fuentes, radio } from '@/theme';
-import type { Cita } from '@/types';
-import {
-  leerCodigoAsistencia,
-  MINUTOS_ANTES_ASISTENCIA,
-  puedeTomarAsistencia,
-} from '@/utils/asistencia';
+import type { ResumenSolicitud } from '@/types';
+import { esSolicitudConAsistenciaHoy, leerCodigoAsistencia } from '@/utils/asistencia';
 import { fechaCompleta } from '@/utils/calendario';
 import { mensajeErrorGuardar } from '@/utils/errores';
 
 const NO_ES_QR_ASISTENCIA =
   'Ese código no es de una asistencia de la biblioteca. Escanea el QR que te muestra el facilitador.';
 const QR_DE_OTRA_SESION =
-  'Ese código es de otra sesión. Escanea el QR de tu asesoría, el que te muestra el facilitador.';
+  'Ese código es de otra sesión. Escanea el QR de tu sesión, el que te muestra el facilitador.';
 
 export default function RegistrarAsistencia() {
   const usuario = useSesion((estado) => estado.usuario);
 
   return (
     <>
-      <EncabezadoApilado titulo="Asesorías" />
+      <EncabezadoApilado titulo="Registrar asistencia" />
       <Pantalla titulo="Registrar asistencia" conEncabezado>
         {usuario ? (
           <Contenido />
@@ -66,41 +51,58 @@ export default function RegistrarAsistencia() {
 }
 
 function Contenido() {
-  const { citaId } = useLocalSearchParams<{ citaId: string }>();
-  const citas = useMisCitas();
+  const { sesionId, tipo, citaId } = useLocalSearchParams<{
+    sesionId?: string;
+    tipo?: string;
+    citaId?: string;
+  }>();
+  const solicitudes = useMisSolicitudes();
 
-  if (citas.isPending) return <EstadoCarga mensaje="Cargando tu asesoría…" />;
-  if (citas.isError) {
+  if (solicitudes.isPending) return <EstadoCarga mensaje="Cargando tus solicitudes…" />;
+  if (solicitudes.isError && !solicitudes.data) {
     return (
-      <EstadoError mensaje="No pudimos cargar tu asesoría." onReintentar={() => citas.refetch()} />
-    );
-  }
-  const cita = citas.data.find((actual) => actual.id === citaId);
-  if (!cita) {
-    return <EstadoVacio mensaje="No encontramos esta asesoría entre tus citas." pose="buscando" />;
-  }
-  if (!puedeTomarAsistencia(cita)) {
-    return (
-      <EstadoVacio
-        mensaje={`La asistencia se registra el día de la asesoría, desde ${MINUTOS_ANTES_ASISTENCIA} minutos antes de empezar, con la cita aprobada.`}
+      <EstadoError
+        mensaje="No pudimos cargar tus solicitudes."
+        onReintentar={() => solicitudes.refetch()}
       />
     );
   }
-  return <Escaneo cita={cita} />;
+  const id = sesionId ?? citaId;
+  const tipoPedido = citaId ? 'cita' : tipo;
+  const sesiones = (solicitudes.data ?? []).filter(
+    (solicitud) =>
+      esSolicitudConAsistenciaHoy(solicitud) &&
+      (!id || (solicitud.id === id && solicitud.tipo === tipoPedido)),
+  );
+  if (!sesiones.length) {
+    return (
+      <EstadoVacio mensaje="La asistencia se registra el día de una asesoría o capacitación aprobada." />
+    );
+  }
+  return <Escaneo sesiones={sesiones} sesion={id ? sesiones[0] : undefined} />;
 }
 
-function Escaneo({ cita }: { cita: Cita }) {
+function Escaneo({
+  sesiones,
+  sesion,
+}: {
+  sesiones: ResumenSolicitud[];
+  sesion?: ResumenSolicitud;
+}) {
+  const conApi = usaApi('asistencia');
   const usuario = useSesion((estado) => estado.usuario);
-  const asistencia = useAsistencia(cita.id);
+  const asistencia = useAsistencia(!conApi ? (sesion?.id ?? '') : '');
   const registrar = useRegistrarAsistenciaQr();
   const [rechazo, setRechazo] = useState<string | null>(null);
   const [recienRegistrada, setRecienRegistrada] = useState(false);
 
   const yaRegistrada =
-    asistencia.data?.registros.some((registro) => registro.usuarioId === usuario?.id) ?? false;
-  const confirmacion = recienRegistrada
-    ? `Tu asistencia a la asesoría de ${cita.tema} quedó registrada. ¡Gracias por venir!`
-    : 'Ya registraste tu asistencia a esta asesoría.';
+    registrar.data?.yaRegistrada ??
+    asistencia.data?.registros.some((registro) => registro.usuarioId === usuario?.id) ??
+    false;
+  const confirmacion = yaRegistrada
+    ? 'Tu asistencia a esta sesión ya estaba registrada.'
+    : 'Tu asistencia quedó registrada.';
 
   // En Android lo anuncia accessibilityLiveRegion; en iOS se anuncia aquí.
   const anuncio = yaRegistrada || recienRegistrada ? confirmacion : rechazo;
@@ -109,42 +111,38 @@ function Escaneo({ cita }: { cita: Cita }) {
   }, [anuncio]);
 
   const leido = ({ datos }: LecturaCodigo) => {
+    if (registrar.isPending || yaRegistrada || recienRegistrada) return;
     setRechazo(null);
-    const qr = leerCodigoAsistencia(datos);
-    if (!qr) {
-      setRechazo(NO_ES_QR_ASISTENCIA);
-      return;
+    if (!conApi) {
+      const qr = leerCodigoAsistencia(datos);
+      if (!qr) {
+        setRechazo(NO_ES_QR_ASISTENCIA);
+        return;
+      }
+      if (!sesiones.some((actual) => actual.id === qr.sesionId)) {
+        setRechazo(QR_DE_OTRA_SESION);
+        return;
+      }
     }
-    // CA2: el QR de otra sesión no se envía.
-    if (qr.sesionId !== cita.id) {
-      setRechazo(QR_DE_OTRA_SESION);
-      return;
-    }
-    // CA3: si ya estaba registrada, no se envía otra vez.
-    if (yaRegistrada) return;
     registrar.mutate(datos, {
       onSuccess: () => setRecienRegistrada(true),
       onError: (error) => setRechazo(mensajeErrorGuardar(error)),
     });
   };
 
-  const cuando = `${fechaCompleta(cita.fecha)} · ${cita.horaInicio} – ${cita.horaFin}`;
-  const resumen = (
+  const resumen = sesion ? (
     <View style={estilos.resumen}>
       <Text variant="labelMedium" style={estilos.etiqueta}>
-        Asesoría
+        {sesion.tipo === 'cita' ? 'Asesoría' : 'Capacitación'}
       </Text>
       <Text variant="titleMedium" style={estilos.tema}>
-        {cita.tema}
+        {sesion.titulo}
       </Text>
       <Text variant="bodyMedium" style={estilos.dato}>
-        {cuando}
-      </Text>
-      <Text variant="bodyMedium" style={estilos.secundario}>
-        {`Con ${cita.facilitador}`}
+        {[fechaCompleta(sesion.fecha), sesion.hora].filter(Boolean).join(' · ')}
       </Text>
     </View>
-  );
+  ) : null;
 
   if (yaRegistrada || recienRegistrada) {
     return (
@@ -173,9 +171,9 @@ function Escaneo({ cita }: { cita: Cita }) {
     <View style={estilos.contenido}>
       {resumen}
       <Text variant="bodyMedium" style={estilos.instruccion}>
-        Escanea el código QR que te muestra el facilitador al empezar la asesoría.
+        Escanea el código QR que te muestra el facilitador de la sesión.
       </Text>
-      {asistencia.isPending ? (
+      {!conApi && sesion && asistencia.isPending ? (
         <EstadoCarga mensaje="Revisando tu asistencia…" />
       ) : (
         <EscanerCodigos tipos={['qr']} onLeido={leido} />
@@ -201,7 +199,6 @@ const estilos = StyleSheet.create({
   etiqueta: { color: colores.primario, fontFamily: fuentes.seminegrita },
   tema: { color: colores.texto, fontFamily: fuentes.negrita },
   dato: { color: colores.texto, fontFamily: fuentes.seminegrita },
-  secundario: { color: colores.textoSecundario },
   instruccion: { color: colores.texto },
   confirmacion: { alignItems: 'center', gap: espacio.m, paddingVertical: espacio.l },
   textoConfirmacion: { color: colores.texto, textAlign: 'center' },

@@ -15,7 +15,7 @@ import { Portal, Searchbar, Snackbar } from 'react-native-paper';
 
 import {
   ChipsFiltro,
-  EstadoCarga,
+  Esqueleto,
   EstadoError,
   EstadoVacio,
   ListaPaginada,
@@ -75,11 +75,15 @@ export function BandejaReservas() {
     mutate(
       { id: reserva.id, decision: accion, ...datos },
       {
-        onSuccess: () => {
+        onSuccess: (actualizada) => {
           setMotivo(null);
           setOtraFecha(null);
           setAprobando(null);
-          setAviso(avisoDecision(accion, reserva.solicitante));
+          setAviso(
+            accion === 'nueva_fecha' && actualizada.estado !== 'nueva_fecha'
+              ? `Reserva actualizada. Se notificó a ${reserva.solicitante}.`
+              : avisoDecision(accion, reserva.solicitante),
+          );
         },
         onError: (falla) => {
           // Al aprobar no hay diálogo: el error (CA3) va en la tarjeta.
@@ -116,7 +120,7 @@ export function BandejaReservas() {
 
   let contenido;
   if (isPending) {
-    contenido = <EstadoCarga mensaje="Cargando solicitudes…" />;
+    contenido = <Esqueleto forma="lista" mensaje="Cargando solicitudes…" />;
   } else if (isError) {
     contenido = (
       <EstadoError mensaje="No pudimos cargar las solicitudes." onReintentar={() => refetch()} />
@@ -124,7 +128,8 @@ export function BandejaReservas() {
   } else {
     const encontradas = buscarReservas(reservas, busqueda, nombreEspacio);
     const hay = (estado: EstadoSolicitud) => reservas.some((r) => r.estado === estado);
-    const cantidad = (estado: EstadoSolicitud) => encontradas.filter((r) => r.estado === estado).length;
+    const cantidad = (estado: EstadoSolicitud) =>
+      encontradas.filter((r) => r.estado === estado).length;
     // Los chips son los estados que tienen solicitudes; la búsqueda solo cambia los números,
     // así no aparecen ni desaparecen mientras se escribe. "Todas" va primero.
     const opciones: OpcionFiltro<Filtro>[] = [
@@ -139,11 +144,13 @@ export function BandejaReservas() {
     const inicial: Filtro = hay('pendiente') ? 'pendiente' : 'todas';
     const filtro =
       filtroElegido && opciones.some((o) => o.valor === filtroElegido) ? filtroElegido : inicial;
-    const visibles = filtro === 'todas' ? encontradas : encontradas.filter((r) => r.estado === filtro);
+    const visibles =
+      filtro === 'todas' ? encontradas : encontradas.filter((r) => r.estado === filtro);
 
     let mensajeVacio = 'Todavía no hay solicitudes de reserva.';
     if (busqueda.trim()) mensajeVacio = `Ninguna solicitud coincide con «${busqueda.trim()}».`;
-    else if (filtro !== 'todas') mensajeVacio = `No hay solicitudes en estado «${coloresEstado[filtro].etiqueta}».`;
+    else if (filtro !== 'todas')
+      mensajeVacio = `No hay solicitudes en estado «${coloresEstado[filtro].etiqueta}».`;
 
     contenido = (
       <>
@@ -202,13 +209,21 @@ export function BandejaReservas() {
           otraFecha &&
           decidir(otraFecha, 'nueva_fecha', {
             motivo: texto.trim() || undefined,
-            cambios: { fecha: fecha.trim(), horaInicio: horaInicio.trim(), horaFin: horaFin.trim() },
+            cambios: {
+              fecha: fecha.trim(),
+              horaInicio: horaInicio.trim(),
+              horaFin: horaFin.trim(),
+            },
           })
         }
         onCerrar={cerrarDialogos}
       />
       <Portal>
-        <Snackbar visible={aviso != null} onDismiss={() => setAviso(null)} duration={DURACION_AVISO_MS}>
+        <Snackbar
+          visible={aviso != null}
+          onDismiss={() => setAviso(null)}
+          duration={DURACION_AVISO_MS}
+        >
           {aviso}
         </Snackbar>
       </Portal>

@@ -12,25 +12,25 @@ import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { Button, Chip, Menu, Portal, Snackbar } from 'react-native-paper';
 
 import { FiltrosIndicadores } from '@/components/estadisticas/FiltrosIndicadores';
+import { usaApi } from '@/api/cliente';
+import { servicioEstadistico } from '@/api/backend/estadisticas';
 import {
   useExportarEstadisticas,
   useExportarPdf,
+  useExportarXlsx,
   useIndicadores,
   useRegistrosUso,
 } from '@/hooks/useEstadisticas';
+import { AvisoConexionLenta } from '@/components/ui';
+import { mensajeErrorGuardar } from '@/utils/errores';
 import { colores, espacio, fuentes } from '@/theme';
 import type { FiltrosEstadisticas } from '@/types';
-import { filtrosActivos, opcionesFiltros, textoOperaciones } from '@/utils/filtrosEstadisticas';
-
-/**
- * El aviso cuando falla una exportación. En desarrollo (Expo Go) también dice el error técnico y
- * lo deja en la consola de `npx expo start`, para encontrar la causa; en el APK, solo el aviso.
- */
-function mensajeDeError(aviso: string, error: unknown): string {
-  if (!__DEV__) return `${aviso} Inténtalo de nuevo.`;
-  console.warn(aviso, error);
-  return `${aviso} (${error instanceof Error ? error.message : String(error)})`;
-}
+import {
+  CAMPOS_FILTRO,
+  filtrosActivos,
+  opcionesFiltros,
+  textoOperaciones,
+} from '@/utils/filtrosEstadisticas';
 
 /** Como en las demás pantallas con Snackbar. */
 const DURACION_AVISO_MS = 4000;
@@ -48,13 +48,38 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
   // Las opciones de cada lista salen del periodo (solo desde y hasta): así cada opción dice
   // cuántas operaciones tiene. Los registros y los indicadores usan todos los filtros.
   const periodo = useRegistrosUso({ desde: filtros.desde, hasta: filtros.hasta });
+  const conApi = usaApi('estadisticas');
+  const resumenPeriodo = useIndicadores(
+    { desde: filtros.desde, hasta: filtros.hasta },
+    conApi && abierto,
+  );
   const registros = useRegistrosUso(filtros);
   const indicadores = useIndicadores(filtros);
   const exportar = useExportarEstadisticas();
   const exportarPdf = useExportarPdf();
-  const exportando = exportar.isPending || exportarPdf.isPending;
+  const exportarXlsx = useExportarXlsx();
+  const exportando = exportar.isPending || exportarPdf.isPending || exportarXlsx.isPending;
   const activos = filtrosActivos(filtros);
-  const sinDatos = (registros.data?.length ?? 0) === 0;
+  const total = (conApi ? indicadores.data?.total : registros.data?.length) ?? 0;
+  const sinDatos = total === 0;
+  const opciones = opcionesFiltros(periodo.data ?? [], filtros);
+  const resumen = resumenPeriodo.data;
+  if (conApi && resumen) {
+    for (const [campo, filas] of [
+      ['servicio', resumen.porServicio],
+      ['programa', resumen.porPrograma],
+      ['facultad', resumen.porFacultad],
+      ['sede', resumen.porSede],
+    ] as const) {
+      opciones[campo] = [
+        { valor: 'todos', etiqueta: 'Todos', cantidad: resumen.total },
+        ...filas.flatMap((fila) => {
+          const valor = campo === 'servicio' ? servicioEstadistico(fila.etiqueta) : fila.etiqueta;
+          return valor ? [{ ...fila, valor }] : [];
+        }),
+      ];
+    }
+  }
 
   // El Snackbar ya trae accessibilityLiveRegion (Android); en iOS el aviso se anuncia aquí.
   useEffect(() => {
@@ -72,16 +97,29 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
   const alExportarExcel = () => {
     setMenu(false);
     const lista = registros.data;
-    if (!lista) return;
+    const datos = indicadores.data;
+    if (!datos || (!conApi && !lista)) return;
     exportarPdf.reset();
-    exportar.mutate(lista, {
+    exportar.mutate(
+      { registros: lista ?? [], filtros, indicadores: datos },
+      {
+        onSuccess: ({ archivo, compartido }) =>
+          setAviso(
+            compartido
+              ? `Se exportaron ${textoOperaciones(total)} en ${archivo}.`
+              : `El celular no permite compartir: el archivo ${archivo} quedó guardado en la app.`,
+          ),
+        onError: (error) => setAviso(mensajeErrorGuardar(error)),
+      },
+    );
+  };
+
+  const alExportarXlsx = () => {
+    setMenu(false);
+    exportarXlsx.mutate(filtros, {
       onSuccess: ({ archivo, compartido }) =>
-        setAviso(
-          compartido
-            ? `Se exportaron ${textoOperaciones(lista.length)} en ${archivo}.`
-            : `El celular no permite compartir: el archivo ${archivo} quedó guardado en la app.`,
-        ),
-      onError: (error) => setAviso(mensajeDeError('No pudimos exportar el archivo.', error)),
+        setAviso(compartido ? 'Se exportó ' + archivo : 'El archivo quedó guardado en la app.'),
+      onError: (error) => setAviso(mensajeErrorGuardar(error)),
     });
   };
 
@@ -93,13 +131,15 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
     exportarPdf.mutate(
       { indicadores: datos, filtros },
       {
-        onSuccess: ({ compartido }) =>
+        onSuccess: (resultado) =>
           setAviso(
-            compartido
-              ? `Se exportó el PDF con ${textoOperaciones(datos.total)} y los filtros aplicados.`
-              : 'El celular no permite compartir: el PDF quedó generado en la app.',
+            'impresion' in resultado && resultado.impresion
+              ? 'Se abrió el diálogo para guardar el PDF.'
+              : resultado.compartido
+                ? `Se exportó el PDF con ${textoOperaciones(datos.total)} y los filtros aplicados.`
+                : 'El celular no permite compartir: el PDF quedó generado en la app.',
           ),
-        onError: (error) => setAviso(mensajeDeError('No pudimos exportar el PDF.', error)),
+        onError: (error) => setAviso(mensajeErrorGuardar(error)),
       },
     );
   };
@@ -120,6 +160,8 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
           }
           accessibilityState={{ expanded: abierto }}
         >
+          {exportando ? <AvisoConexionLenta /> : null}
+
           {activos.length > 0 ? `Filtros (${activos.length})` : 'Filtros'}
         </Button>
         <Menu
@@ -134,7 +176,7 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
               disabled={exportando || sinDatos}
               contentStyle={estilos.contenidoBoton}
               labelStyle={estilos.textoBoton}
-              accessibilityLabel="Exportar: elige Excel o PDF"
+              accessibilityLabel="Elegir formato de exportación"
             >
               Exportar
             </Button>
@@ -142,18 +184,20 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
           anchorPosition="bottom"
           contentStyle={estilos.menu}
         >
-          <Menu.Item
-            leadingIcon="microsoft-excel"
-            title="Para Excel (CSV)"
-            onPress={alExportarExcel}
-            accessibilityLabel={`Exportar ${textoOperaciones(registros.data?.length ?? 0)} para Excel`}
-          />
+          {conApi ? (
+            <Menu.Item
+              leadingIcon="microsoft-excel"
+              title="Excel (XLSX)"
+              onPress={alExportarXlsx}
+            />
+          ) : null}
           <Menu.Item
             leadingIcon="file-pdf-box"
             title="PDF con los indicadores"
             onPress={alExportarPdf}
             accessibilityLabel="Exportar los indicadores en PDF, con los filtros aplicados"
           />
+          <Menu.Item leadingIcon="file-delimited-outline" title="CSV" onPress={alExportarExcel} />
         </Menu>
       </View>
 
@@ -179,7 +223,12 @@ export function BarraEstadisticas({ filtros, onCambiar }: Props) {
         <FiltrosIndicadores
           filtros={filtros}
           onCambiar={cambiar}
-          opciones={opcionesFiltros(periodo.data ?? [], filtros)}
+          opciones={opciones}
+          campos={
+            conApi
+              ? CAMPOS_FILTRO.filter((campo) => campo !== 'tipoUsuario' && campo !== 'periodo')
+              : CAMPOS_FILTRO
+          }
         />
       ) : null}
 

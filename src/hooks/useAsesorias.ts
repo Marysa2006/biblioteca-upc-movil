@@ -15,6 +15,8 @@ import {
   agendarCita,
   aprobarCitaConDatos,
   cancelarCita,
+  cancelarCitaPersonal,
+  eliminarTema,
   guardarJornada,
   guardarTema,
   obtenerAgenda,
@@ -58,6 +60,19 @@ export function useGuardarTema() {
   return useMutation({
     mutationFn: (datos: DatosTema) => guardarTema(datos),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claves.temasAsesoria }),
+  });
+}
+
+export function useEliminarTema() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => eliminarTema(id, motivo),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: claves.temasAsesoria }),
+        queryClient.invalidateQueries({ queryKey: claves.jornadasAsesoria }),
+        queryClient.invalidateQueries({ queryKey: claves.franjasTodas }),
+      ]),
   });
 }
 
@@ -234,6 +249,18 @@ export function useRechazarCita() {
       return rechazarCita(usuario, id, motivo);
     },
     onSuccess: refrescar,
+  });
+}
+
+export function useCancelarCitaPersonal() {
+  const refrescar = useRefrescarCitas();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => cancelarCitaPersonal(id, motivo),
+    onSuccess: () => {
+      refrescar();
+      queryClient.invalidateQueries({ queryKey: claves.estadisticasTodas });
+    },
   });
 }
 

@@ -36,11 +36,11 @@ objetivo es reunir y modernizar los servicios que hoy presta la biblioteca.
 
 ### Los usuarios
 
-| Quién | Qué puede hacer |
-|---|---|
-| **Visitantes**, sin cuenta | Consultar servicios, horarios, catálogo y disponibilidad de espacios |
+| Quién                                   | Qué puede hacer                                                                                                |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **Visitantes**, sin cuenta              | Consultar servicios, horarios, catálogo y disponibilidad de espacios                                           |
 | **Comunidad**, con cuenta institucional | Además, solicitar servicios y seguir sus solicitudes. Puede ser estudiante, docente, administrativo o egresado |
-| **Personal**, con cuenta y rol | La operación del día: aprobar, gestionar, inventario y estadísticas |
+| **Personal**, con cuenta y rol          | La operación del día: aprobar, gestionar, inventario y estadísticas                                            |
 
 En el código, `TipoUsuario` (`src/types/usuarios.ts`) también incluye `visitante`, pero **no es
 un tipo de cuenta**: es el valor que usa la app cuando no hay sesión (`useRol()` lo toma por
@@ -48,11 +48,11 @@ defecto). Los nombres visibles salen de `NOMBRE_TIPO`.
 
 Los **roles del personal** son tres, y una persona puede tener varios:
 
-| Rol | Quién es |
-|---|---|
-| `administrador` | La administradora de la biblioteca. Una sola persona; no se asigna desde la app |
-| `facilitador` | Atiende asesorías y capacitaciones |
-| `gestor_espacios` | Gestiona el catálogo de espacios y sus reservas |
+| Rol               | Quién es                                                                        |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `administrador`   | La administradora de la biblioteca. Una sola persona; no se asigna desde la app |
+| `facilitador`     | Atiende asesorías y capacitaciones                                              |
+| `gestor_espacios` | Gestiona el catálogo de espacios y sus reservas                                 |
 
 > **No existe** el rol de encargado de tablets: el préstamo lo maneja la administradora, que ya
 > tiene el permiso `tablets` (#208).
@@ -84,7 +84,7 @@ src/
 ├── app/            las pantallas (Expo Router: cada archivo es una ruta)
 ├── components/     componentes por módulo (asesorias/, tablets/, ui/, …)
 ├── hooks/          un archivo por módulo; envuelven TanStack Query
-├── api/            llamadas: un archivo por módulo + cliente.ts + mocks/
+├── api/            llamadas: un archivo por módulo + cliente.ts + backend/ + mocks/
 ├── types/          tipos por módulo (base compartida: los aprueba un guardián)
 ├── utils/          funciones puras: fechas, calendario, roles, validaciones
 ├── store/          estado global (Zustand): la sesión y los recordatorios
@@ -93,34 +93,50 @@ docs/               manual de usuario, guía técnica, paleta y mockups
 assets/images/      íconos, splash, logos y fotos
 ```
 
-Tamaño **al 23 de noviembre de 2026**: **58 pantallas**, **184 componentes**, **24 módulos de API**
-(22 con `peticion()` y 2 que hablan con Koha y DSpace por su cuenta), **27 hooks**, **54
-utilidades**, **16 archivos de tipos** y **19 mocks**.
+Tamaño **al 25 de noviembre de 2026**: **58 pantallas**, **191 componentes**, **26 módulos de API**
+(24 con `peticion()` y 2 que hablan con Koha y DSpace por su cuenta), **17 adaptadores del
+Backend** en `src/api/backend/`, **29 hooks**, **55 utilidades**, **17 archivos de tipos** y
+**20 mocks**.
 
 ### El stack
 
-| Pieza | Versión | Para qué |
-|---|---|---|
-| Expo SDK | 58 (`expo` ~58.0.22) | Base de la app; se prueba en Expo Go |
-| React Native / React | 0.88.1 / 19.3 | — |
-| Expo Router | ~58.0.29 | Rutas por archivos en `src/app/`, con `typedRoutes` |
-| React Native Paper | 5 (MD3) | Componentes, con el tema de `src/theme`. Íconos MaterialCommunityIcons |
-| TanStack Query | 5 | Datos del servidor: consultas y mutaciones |
-| Zustand | 5 | Estado global, con `persist` sobre `expo-secure-store` |
-| react-hook-form + zod | 7 / 4 | Formularios y validación |
+| Pieza                 | Versión              | Para qué                                                               |
+| --------------------- | -------------------- | ---------------------------------------------------------------------- |
+| Expo SDK              | 58 (`expo` ~58.0.22) | Base de la app; se prueba en Expo Go                                   |
+| React Native / React  | 0.88.1 / 19.3        | —                                                                      |
+| Expo Router           | ~58.0.29             | Rutas por archivos en `src/app/`, con `typedRoutes`                    |
+| React Native Paper    | 5 (MD3)              | Componentes, con el tema de `src/theme`. Íconos MaterialCommunityIcons |
+| TanStack Query        | 5                    | Datos del servidor: consultas y mutaciones                             |
+| Zustand               | 5                    | Estado global, con `persist` sobre `expo-secure-store`                 |
+| react-hook-form + zod | 7 / 4                | Formularios y validación                                               |
 
 ### Las capas, siempre igual
 
 ```
 Pantalla (src/app)
-   └── usa un hook (src/hooks)          ← nunca llama a la API directamente
-         └── llama a src/api/<módulo>   ← decide mock o API real
-               └── src/api/cliente.ts   ← el `peticion()` de la API del Backend
+   └── usa un hook (src/hooks)       ← nunca llama a la API
+         └── src/api/<módulo>        ← usaApi() decide: mock o API
+               ├── mocks/<módulo>.ts    ← datos de prueba
+               └── backend/<módulo>.ts  ← traduce el contrato
+                     └── cliente.ts     ← peticion(): token y errores
 ```
 
 Una consecuencia práctica: **todo el Backend entra por `src/api/cliente.ts`**. Si algún día hay
 que añadir cabeceras, reintentos o telemetría para la API propia, se hace ahí y vale para todas
 las llamadas de los módulos que la usan.
+
+- **`usaApi(modulo)`** (`src/api/cliente.ts`) dice si un módulo usa la API: sí cuando
+  `EXPO_PUBLIC_USAR_MOCKS` es `"false"` o cuando el módulo está en `EXPO_PUBLIC_API_MODULOS`. Así la
+  app se conecta **módulo por módulo** (modo mixto).
+- **`src/api/backend/`** traduce cada módulo: rutas en inglés con `/api/v1/`, nombres de campos,
+  estados, días de la semana (0 es lunes en el Backend y domingo en la app) y sedes. Son funciones
+  puras; las pantallas siguen viendo los tipos de `src/types`.
+- **`peticion()`** pone la URL base y el token, renueva el token con un 401, traduce los errores a
+  `ErrorApi` (`estado`, `codigo`, `campos` y `cuerpo`) y espera hasta 60 segundos.
+  **`peticionPagina()`** y **`peticionTodas()`** leen las listas paginadas (`count`, `next`,
+  `results`).
+- **Servidor lento:** si una llamada pasa de 8 segundos (`MS_CONEXION_LENTA`), `AvisoConexionLenta`
+  dice que el servidor se está despertando.
 
 **La excepción son Koha y DSpace**, el catálogo y el repositorio: `src/api/catalogo.ts` y
 `src/api/repositorio.ts` llaman a `fetch()` directamente porque son servicios externos con su
@@ -145,9 +161,19 @@ viejos.
 
 ### La sesión persistida
 
-`src/store/sesion.ts` guarda el usuario en `expo-secure-store`, con `version` y `migrate`.
-Si cambia la forma del usuario guardado, **se sube la versión y se amplía la migración**; si no,
-las sesiones guardadas se rompen en silencio.
+`src/store/sesion.ts` guarda el usuario, el `access`, el `refresh` y las aceptaciones de la
+política en `expo-secure-store`, con `version` (hoy **4**) y `migrate`. Si cambia la forma del
+usuario guardado, **se sube la versión y se amplía la migración**; si no, las sesiones guardadas
+se rompen en silencio.
+
+- **Renovación del token:** con un 401, `peticion()` pide un `access` nuevo a `/token/refresh/`
+  **una sola vez** aunque fallen varias llamadas a la vez, y reintenta. Si no se puede, cierra la
+  sesión.
+- **Solo se manda el token de una sesión real.** Con la sesión de datos de prueba, Django
+  respondería 401 aunque la ruta sea pública; por eso, en modo mixto, los módulos conectados
+  funcionan como sin sesión mientras `sesion` siga con mocks.
+- **Al cerrar sesión** se vacía la caché de TanStack Query (`queryClient.clear()`), para que otra
+  cuenta no vea datos de la anterior.
 
 `src/store/recordatorios.ts` es aparte y **no se guarda en el celular**: vive en memoria, con el
 permiso de notificaciones, cuántos quedaron programados y el último error.
@@ -156,10 +182,10 @@ permiso de notificaciones, cuántos quedaron programados y el último error.
 
 Expo Router toma **el árbol de `src/app/` como rutas**; no hay tabla de rutas que mantener.
 
-| Grupo | Pestañas |
-|---|---|
-| `(comunidad)/` | Inicio, Servicios, Catálogo y Mis solicitudes |
-| `(personal)/` | Dashboard, Gestión, Personal, Inventario y Estadísticas |
+| Grupo          | Pestañas                                                |
+| -------------- | ------------------------------------------------------- |
+| `(comunidad)/` | Inicio, Servicios, Catálogo y Mis solicitudes           |
+| `(personal)/`  | Dashboard, Gestión, Personal, Inventario y Estadísticas |
 
 - Los grupos entre paréntesis **no aparecen en la URL**: solo separan los dos conjuntos de pestañas.
 - El resto son **rutas apiladas**, con flecha atrás (`asesorias/mis-citas`, `agenda/[id]`, `administracion/…`).
@@ -174,11 +200,15 @@ ver [trampas conocidas](#trampas-conocidas).
 
 ### Las integraciones externas
 
-| Servicio | Cómo se usa |
-|---|---|
-| **Koha** (catálogo) | Búsqueda por RSS, en `src/api/catalogo.ts`. La URL está en `URL_CATALOGO_KOHA` |
-| **DSpace** (repositorio) | API de DSpace, en `src/api/repositorio.ts`. Va por HTTPS desde noviembre de 2026 (#165); la URL está en `URL_REPOSITORIO` |
-| **Notificaciones** | Recordatorios **locales** del celular. El push desde el servidor llegará con el Backend |
+| Servicio                 | Cómo se usa                                                                                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Koha** (catálogo)      | El portal publica `url` y `staff_url` en `GET /portal/koha-opac/`. `useEnlacesKoha()` comparte esa consulta. `src/api/catalogo.ts` busca en el RSS del OPAC.                                 |
+| **DSpace** (repositorio) | `usePortalAutoarchivo()` comparte `GET /portal/self-archive/` entre Catálogo y Autoarchivo. `src/api/repositorio.ts` usa `repository_url` como base para buscar en la API pública de DSpace. |
+| **Notificaciones**       | Los avisos de cada cambio vienen del Backend y se ven en la app. Los recordatorios son **locales** del celular. El push desde el servidor queda para después                                 |
+
+Las peticiones a Koha y DSpace salen sin el token de la app. Si falla la consulta del portal,
+la pantalla ofrece Reintentar. Si el enlace público viene nulo, muestra el mensaje del
+Backend y oculta la apertura. Las URLs de demostración viven en `src/api/mocks/enlacesPortal.ts`. Autoarchivo muestra el texto publicado cuando la guía no tiene los cuatro bloques. Si no hay guía, muestra el mensaje del Backend. La sección opcional `## Instructivo`, con un solo enlace `https://`, agrega el botón para abrir el instructivo completo en PDF.
 
 ---
 
@@ -186,13 +216,13 @@ ver [trampas conocidas](#trampas-conocidas).
 
 ### Requisitos
 
-| Herramienta | Versión | Para qué |
-|---|---|---|
-| Node.js | 20 o superior (probado con 22) | Compilar y ejecutar la app |
-| npm | 10 | Instalar dependencias y regenerar el lockfile |
-| Expo Go | **SDK 58** | Probar en el celular sin compilar |
-| Git | cualquiera reciente | Ramas y commits |
-| Java / Android Studio | **no hace falta** | El APK se compila en la nube con EAS |
+| Herramienta           | Versión                        | Para qué                                      |
+| --------------------- | ------------------------------ | --------------------------------------------- |
+| Node.js               | 20 o superior (probado con 22) | Compilar y ejecutar la app                    |
+| npm                   | 10                             | Instalar dependencias y regenerar el lockfile |
+| Expo Go               | **SDK 58**                     | Probar en el celular sin compilar             |
+| Git                   | cualquiera reciente            | Ramas y commits                               |
+| Java / Android Studio | **no hace falta**              | El APK se compila en la nube con EAS          |
 
 Un Expo Go de otra SDK no abre el proyecto.
 
@@ -233,17 +263,21 @@ pruebas unitarias: la verificación es el tipado, el lint y la prueba manual en 
 
 `.env.example` es la plantilla; `.env` no se sube (está en `.gitignore`).
 
-| Variable | Qué hace |
-|---|---|
-| `EXPO_PUBLIC_API_URL` | URL base de la API del Backend. Desde el celular, usa la IP del computador, **no `localhost`**: `localhost` desde el celular es el propio celular |
-| `EXPO_PUBLIC_USAR_MOCKS` | `true`: datos de prueba. `false`: API real |
+| Variable                  | Qué hace                                                                                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_API_URL`     | URL base de la API, con el prefijo: `https://backend-biblioteca-njx5.onrender.com/api/v1`. Con un servidor local, la IP del computador, **no `localhost`**: `localhost` desde el celular es el propio celular |
+| `EXPO_PUBLIC_USAR_MOCKS`  | `true`: datos de prueba, salvo los módulos de `EXPO_PUBLIC_API_MODULOS`. `false`: toda la app usa la API                                                                                                      |
+| `EXPO_PUBLIC_API_MODULOS` | Los módulos que usan la API aunque `USAR_MOCKS` sea `true`, separados por comas (`sesion,servicios,…`). Los 19 módulos están en `.env.example`                                                                |
 
 **Ojo con la lógica:** solo el texto `"false"` desactiva los mocks. Una variable ausente o vacía
-mantiene los datos de prueba, que es lo que se quiere en el APK.
+mantiene los datos de prueba, que es lo que se quiere en el APK de demostración.
 
 ```ts
 export const USAR_MOCKS = process.env.EXPO_PUBLIC_USAR_MOCKS !== 'false';
 ```
+
+Las variables `EXPO_PUBLIC_*` **son públicas**: quedan dentro del APK. Nunca van tokens ni
+contraseñas en ellas.
 
 **Y `npm ci` después de cada merge que toque el lockfile.** Si un PR cambia `package.json` o
 `package-lock.json`, todo el equipo corre `npm ci` al bajar los cambios. Con `npm install` en su
@@ -251,19 +285,27 @@ lugar se puede reescribir el lockfile y meter ruido en el PR.
 
 ### Lo que configura `app.json`
 
-| Clave | Qué hace |
-|---|---|
-| `plugins` | `expo-router`, `expo-splash-screen`, `expo-secure-store` y `expo-camera` (con el texto del permiso) |
-| `experiments.typedRoutes` | Tipa las rutas: `router.push('/asesorias/mis-citas')` falla en `tsc` si la ruta no existe |
-| `experiments.reactCompiler` | Activa el compilador de React |
-| `android.package` | `com.biblioupc.app` |
-| `android.adaptiveIcon` | Fondo, primer plano y monocromo del ícono |
-| `extra.eas.projectId` | El proyecto de EAS |
+| Clave                       | Qué hace                                                                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------- |
+| `plugins`                   | `expo-router`, `expo-splash-screen`, `expo-secure-store` y `expo-camera` (con el texto del permiso) |
+| `experiments.typedRoutes`   | Tipa las rutas: `router.push('/asesorias/mis-citas')` falla en `tsc` si la ruta no existe           |
+| `experiments.reactCompiler` | Activa el compilador de React                                                                       |
+| `android.package`           | `com.biblioupc.app`                                                                                 |
+| `android.adaptiveIcon`      | Fondo, primer plano y monocromo del ícono                                                           |
+| `extra.eas.projectId`       | El proyecto de EAS                                                                                  |
 
 ### `eas.json`
 
-Un solo perfil, `preview`: distribución interna, APK de Android y `EXPO_PUBLIC_USAR_MOCKS=true`
-inyectado en el build (el `.env` no se sube, así que el APK siempre sale con datos de prueba).
+Dos perfiles, los dos con distribución interna y APK de Android. El `.env` no se sube, así que
+cada perfil inyecta sus variables en el build:
+
+| Perfil        | Variables                                                             | Para qué                                                |
+| ------------- | --------------------------------------------------------------------- | ------------------------------------------------------- |
+| `integracion` | `USAR_MOCKS=true`, la URL de Render y los 19 módulos en `API_MODULOS` | La app conectada: la que se entrega y se prueba         |
+| `preview`     | `USAR_MOCKS=true`                                                     | La demostración, con datos de prueba y sin tocar Render |
+
+`eas.json` usa `appVersionSource: "remote"`: el número de build de Android lo lleva EAS; la
+versión visible sale de `app.json`.
 
 ---
 
@@ -286,14 +328,30 @@ reexporta.
 `EstadoSolicitud` tiene seis valores y los comparten reservas, asesorías, préstamos y
 capacitaciones:
 
-| Estado | Qué significa |
-|---|---|
-| `pendiente` | Espera la decisión del personal |
-| `aprobada` | Aceptada; ocupa su cupo u horario |
-| `rechazada` | Negada, con motivo |
+| Estado        | Qué significa                                                    |
+| ------------- | ---------------------------------------------------------------- |
+| `pendiente`   | Espera la decisión del personal                                  |
+| `aprobada`    | Aceptada; ocupa su cupo u horario                                |
+| `rechazada`   | Negada, con motivo                                               |
 | `nueva_fecha` | El personal propuso otro día y espera la respuesta de la persona |
-| `cancelada` | Anulada; libera el cupo |
-| `realizada` | Ya ocurrió (con `asistio: true/false` en las citas) |
+| `cancelada`   | Anulada; libera el cupo                                          |
+| `realizada`   | Finalizada. Ya ocurrió (con `asistio: true/false` en las citas)  |
+
+En pantalla, `realizada` se lee **«Finalizada»**, como en el Backend y la web. El Backend tiene ocho
+estados; `ESTADO_DESDE_BACKEND` (`src/api/backend/equivalencias.ts`) los traduce:
+
+| Backend                               | App           |
+| ------------------------------------- | ------------- |
+| `PENDING`                             | `pendiente`   |
+| `APPROVED`, `IN_PROGRESS` y `OVERDUE` | `aprobada`    |
+| `REJECTED`                            | `rechazada`   |
+| `RESCHEDULE_PROPOSED`                 | `nueva_fecha` |
+| `CANCELLED`                           | `cancelada`   |
+| `COMPLETED`                           | `realizada`   |
+
+`IN_PROGRESS` (tablet entregada) y `OVERDUE` (vencida) no se pierden: el préstamo los guarda en su
+propio estado (`entregado` y `vencido`). En la app, el id de toda solicitud es el `request_id` del
+Backend, el mismo de Mis solicitudes (`/me/requests/`).
 
 **El caso de las asesorías (#216, versión 1.1):** la cita ya no nace aprobada.
 
@@ -311,16 +369,18 @@ y `tienePermiso()`.
 Los permisos de una persona son **la suma de los de sus roles** (`PERMISOS_POR_ROL` en
 `src/utils/roles.ts`):
 
-| Rol | Permisos |
-|---|---|
-| `administrador` | `roles`, `contenidos`, `parametros`, `espacios`, `reservas`, `asesorias`, `tablets`, `formacion`, `estadisticas`, `fotos` |
-| `facilitador` | `asesorias`, `formacion` |
-| `gestor_espacios` | `espacios`, `reservas` |
+| Rol               | Permisos                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `administrador`   | `roles`, `contenidos`, `parametros`, `espacios`, `reservas`, `asesorias`, `tablets`, `formacion`, `estadisticas`, `fotos` |
+| `facilitador`     | `asesorias`, `formacion`                                                                                                  |
+| `gestor_espacios` | `espacios`, `reservas`                                                                                                    |
 
 - Se pregunta con `useRol().tienePermiso('reservas')`. **Nunca se compara el nombre del rol a mano.**
 - Hay ayudas: `esPersonal()`, `tieneRol()`, `describirRoles()`, `NOMBRE_TIPO` y
   `NOMBRE_ROL_PERSONAL`. `NOMBRE_ROL` y `Rol` están obsoletos.
-- Los identificadores de los roles son **provisionales** hasta conectar con el Backend.
+- Los roles y los permisos adicionales del Backend se traducen a los de la app en
+  `rolesDesdeBackend()` y `permisosExtraDesdeBackend()` (`src/api/backend/equivalencias.ts`). Quien
+  es superusuario del Backend cuenta como `administrador`.
 - **Permisos adicionales** (#256 y #296): la administración da a una persona del personal
   `novedades`, `fotos` o `parametros` aparte de sus roles (`Usuario.permisosExtra`,
   `PERMISOS_ASIGNABLES`). `permisosDe()` los suma, y solo cuentan si la persona tiene algún rol.
@@ -332,6 +392,18 @@ Los permisos de una persona son **la suma de los de sus roles** (`PERMISOS_POR_R
   `privacy_acceptance_required` del Backend: se acepta al registrarse y solo se vuelve a pedir si
   cambia `VERSION_POLITICA_DATOS`. `aceptacionVigente()` (`src/utils/privacidad.ts`) lo decide; la
   sesión guarda además la que se acepte en el celular ante una política nueva.
+
+### Cancelación desde Mis solicitudes
+
+Las mutaciones se disparan en el detalle, que pasa estado y callbacks al diálogo de motivo.
+Reservas y capacitaciones aprobadas consultan `config/rules/`. Para tablets, la app resuelve
+el id del préstamo desde la lista personal y verifica que siga reservado. Las consultas de
+Mi calendario y los recordatorios reutilizan los prefijos de reservas y préstamos, que la
+mutación invalida junto a Mis solicitudes y el historial. Los mocks de cancelación registran
+notificación, historial y uso.
+
+La lectura masiva de notificaciones usa `notifications/me/read-all/`. Actualiza la caché
+del usuario y vuelve a consultar el servidor para reconciliar la campana y la lista.
 
 ### El rastro de cada cambio de estado
 
@@ -355,17 +427,17 @@ enlace** (Drive o una página, se abre en el navegador y no se guarda) o **escri
 guarda en el celular y se lee sin conexión). El tipo es `Guia` (`src/types/guias.ts`); las reglas
 del formulario, `esquemaGuia` (`src/utils/guias.ts`).
 
-| Campo | Tipo | Obligatorio | Límite y reglas |
-|---|---|---|---|
-| `id` | texto | lo asigna el sistema | — |
-| `titulo` | texto | sí | hasta 80 caracteres |
-| `descripcion` | texto | sí | hasta 200 caracteres |
-| `contenido` | texto plano | si es escrita | hasta 5000 caracteres; la primera línea es el título y las que empiezan con `1.` son pasos. Vacío en los otros formatos |
-| `enlace` | texto (URL) o `null` | si es con enlace | empieza por `https://`. Al editar, `null` borra el enlace: la guía cambió de formato (#297) |
-| `archivo` | `ArchivoGuia` o `null` | si es PDF | `url` (de dónde se descarga), `nombre` y `bytes`. Solo PDF, hasta 10 MB. Al editar, `null` borra el PDF (#303) |
-| `publicado` | sí o no | sí | solo las publicadas las ve la comunidad |
-| `actualizada` | fecha `AAAA-MM-DD` | la asigna el sistema al guardar | sirve para saber si la copia del celular está al día |
-| `sede` | texto | no | **sin uso**: ni el formulario ni las pantallas lo leen |
+| Campo         | Tipo                   | Obligatorio                     | Límite y reglas                                                                                                         |
+| ------------- | ---------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `id`          | texto                  | lo asigna el sistema            | —                                                                                                                       |
+| `titulo`      | texto                  | sí                              | hasta 80 caracteres                                                                                                     |
+| `descripcion` | texto                  | sí                              | hasta 200 caracteres                                                                                                    |
+| `contenido`   | texto plano            | si es escrita                   | hasta 5000 caracteres; la primera línea es el título y las que empiezan con `1.` son pasos. Vacío en los otros formatos |
+| `enlace`      | texto (URL) o `null`   | si es con enlace                | empieza por `https://`. Al editar, `null` borra el enlace: la guía cambió de formato (#297)                             |
+| `archivo`     | `ArchivoGuia` o `null` | si es PDF                       | `url` (de dónde se descarga), `nombre` y `bytes`. Solo PDF, hasta 10 MB. Al editar, `null` borra el PDF (#303)          |
+| `publicado`   | sí o no                | sí                              | solo las publicadas las ve la comunidad                                                                                 |
+| `actualizada` | fecha `AAAA-MM-DD`     | la asigna el sistema al guardar | sirve para saber si la copia del celular está al día                                                                    |
+| `sede`        | texto                  | no                              | **sin uso**: ni el formulario ni las pantallas lo leen                                                                  |
 
 - Lo que envía el formulario al crear o editar es `DatosGuia`: la guía sin `id` ni `actualizada`.
 - **La copia en el celular** (`GuiaGuardada`) es la guía completa más `guardadaEn` (milisegundos).
@@ -385,6 +457,10 @@ del formulario, `esquemaGuia` (`src/utils/guias.ts`).
 
 ### Las estadísticas (HU-25, HU-26 y #307)
 
+Con la API, `by_status` y `attendees_by_service` alimentan las tasas y las barras del
+Resumen. El CSV agrega esos indicadores al detalle descargado. Con la API, XLSX y PDF se descargan
+como binarios a la caché. Con datos de prueba, CSV y PDF se generan localmente. El ranking de personas no forma parte del contrato 2.2.0.
+
 Cada operación deja **un solo registro de uso** (`RegistroUso`, `src/types/estadisticas.ts`), que
 se actualiza en cada cambio de estado con el mismo id (`uso-reserva-<id>`, `uso-cita-<id>`…). Los
 indicadores (`IndicadoresUso`) se calculan en el celular con `calcularIndicadores()`
@@ -393,12 +469,12 @@ indicadores (`IndicadoresUso`) se calculan en el celular con `calcularIndicadore
 Los campos que agregó el #307 para lo que pidió la bibliotecóloga (tabla 2.7: «calidad en tiempos y
 temáticas»):
 
-| Campo de `RegistroUso` | Qué guarda | Quién lo llena |
-|---|---|---|
-| `tematica` | El tema de la asesoría o la línea de formación | Asesorías y capacitaciones, al registrarse |
-| `solicitadaEl` | Cuándo se pidió (ISO 8601 con hora) | `registrarUso()`, en el primer registro |
-| `respondidaEl` | Cuándo respondió el personal **por primera vez** | `registrarUso()`, cuando la operación llega con `respondida: true` (aprobar, rechazar o proponer otra fecha) |
-| `duracionHoras` | Horas de la entrega a la devolución de una tablet | `registrarDevolucion()` de tablets |
+| Campo de `RegistroUso` | Qué guarda                                        | Quién lo llena                                                                                               |
+| ---------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `tematica`             | El tema de la asesoría o la línea de formación    | Asesorías y capacitaciones, al registrarse                                                                   |
+| `solicitadaEl`         | Cuándo se pidió (ISO 8601 con hora)               | `registrarUso()`, en el primer registro                                                                      |
+| `respondidaEl`         | Cuándo respondió el personal **por primera vez**  | `registrarUso()`, cuando la operación llega con `respondida: true` (aprobar, rechazar o proponer otra fecha) |
+| `duracionHoras`        | Horas de la entrega a la devolución de una tablet | `registrarDevolucion()` de tablets                                                                           |
 
 - **Tiempo de respuesta:** de `solicitadaEl` a `respondidaEl`, en promedio por servicio. Solo
   cuentan espacios, asesorías y capacitaciones (las tablets se reservan solas). Cancelar la persona
@@ -415,19 +491,39 @@ temáticas»):
 
 ### Lo nuevo de la versión 1.1, por dónde buscarlo
 
-| Función | Dónde está | En pocas palabras |
-|---|---|---|
-| Registro de cuentas (#203, #294) | `src/app/registro.tsx`, `src/utils/registro.ts` | Nombres, cédula, correo, tipo, sede y, para estudiantes, facultad y programa de la lista; acepta la autorización de datos |
-| Formularios por pasos (#251) | `PasosFormulario`, `camposDelPaso()` (`src/utils/pasos.ts`) | Solicitud · Tus datos · Términos; Enviar solo en el último |
-| Tutorial de Upecito (#261, #267) | `src/app/tutorial.tsx`, `src/components/tutorial/` | La primera vez en el celular; el del personal muestra sus secciones de Gestión |
-| Dashboard del personal (#306) | `src/app/(personal)/panel.tsx`, `usePanel()`, `src/utils/panel.ts` | Cifras del día, resumen por área, lo pendiente y la afluencia semanal; reutiliza las claves de cada módulo |
-| Estadísticas (#259, #307) | `src/app/(personal)/estadisticas.tsx`, `src/utils/estadisticas.ts` | Ver «Las estadísticas» |
-| Fotos de Inicio (#290) | `src/app/administracion/fotos-inicio.tsx`, `src/types/inicio.ts` | Hasta 5 publicadas, con orden y descripción; sin fotos o sin internet, las del APK |
-| Guías en PDF (#297, #303) | `src/app/administracion/guia.tsx`, `src/hooks/useGuias.ts` | Ver «Las guías» |
-| Gestión → Portal (revisión de la 1.1) | `MenuAdministracion` | Tres grupos: Publicaciones, Servicios (temas, líneas y Espacios, en `administracion/espacios`) y Configuración |
-| Préstamo de tablets, firma y constancia (#253, #310) | Ver la sección siguiente | |
+| Función                                              | Dónde está                                                         | En pocas palabras                                                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Registro de cuentas (#203, #294)                     | `src/app/registro.tsx`, `src/utils/registro.ts`                    | Nombres, cédula, correo, tipo, sede y, para estudiantes, facultad y programa de la lista; acepta la autorización de datos |
+| Formularios por pasos (#251)                         | `PasosFormulario`, `camposDelPaso()` (`src/utils/pasos.ts`)        | Solicitud · Tus datos · Términos; Enviar solo en el último                                                                |
+| Tutorial de Upecito (#261, #267)                     | `src/app/tutorial.tsx`, `src/components/tutorial/`                 | La primera vez en el celular; el del personal muestra sus secciones de Gestión                                            |
+| Dashboard del personal (#306)                        | `src/app/(personal)/panel.tsx`, `usePanel()`, `src/utils/panel.ts` | Cifras del día, resumen por área, lo pendiente y la afluencia semanal; reutiliza las claves de cada módulo                |
+| Estadísticas (#259, #307)                            | `src/app/(personal)/estadisticas.tsx`, `src/utils/estadisticas.ts` | Ver «Las estadísticas»                                                                                                    |
+| Fotos de Inicio (#290)                               | `src/app/administracion/fotos-inicio.tsx`, `src/types/inicio.ts`   | Hasta 5 publicadas, con orden y descripción; sin fotos o sin internet, las del APK                                        |
+| Guías en PDF (#297, #303)                            | `src/app/administracion/guia.tsx`, `src/hooks/useGuias.ts`         | Ver «Las guías»                                                                                                           |
+| Gestión → Portal (revisión de la 1.1)                | `MenuAdministracion`                                               | Tres grupos: Publicaciones, Servicios (temas, líneas y Espacios, en `administracion/espacios`) y Configuración            |
+| Préstamo de tablets, firma y constancia (#253, #310) | Ver la sección siguiente                                           |                                                                                                                           |
+
+### Lo nuevo de la versión 1.2, por dónde buscarlo
+
+| Función                                  | Dónde está                                                            | En pocas palabras                                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Integración con el Backend (#318 a #322) | `src/api/cliente.ts`, `src/api/backend/`                              | Los 19 módulos con la API de Render, módulo por módulo con `usaApi()`                   |
+| Sin datos inventados con la API (#330)   | Cada módulo de `src/api/`                                             | Error → Reintentar; sin datos → vacío. Los datos de demostración solo en mocks          |
+| Esqueletos de carga (#330)               | `Esqueleto` (`src/components/ui/`)                                    | Con `Animated`; respetan «Reducir movimiento» y conservan el aviso de servidor lento    |
+| Gráficas con selector (#330)             | Componentes de `src/components/estadisticas/`, con `react-native-svg` | Dona, líneas o barras; cada tarjeta recuerda la elección y muestra los valores en texto |
+| Exportación XLSX, PDF y CSV (#330)       | `src/utils/exportarEstadisticas.ts`                                   | XLSX y PDF del Backend (`/statistics/export/`), con los filtros; CSV en el celular      |
+| Búsqueda de personas (#329)              | `SelectorPersona`, `useBuscarPersonas()`                              | `/users/lookup/` desde 3 caracteres; con 403, correo a mano o registro sin cuenta       |
+| Firma del personal (#317, #329)          | Perfil → Mi firma, `src/api/backend/firmas.ts`                        | Se guarda en el perfil y se pone sola en la constancia                                  |
+| Enlaces de Koha y del repositorio (#326) | `useEnlacesKoha()`, `usePortalAutoarchivo()`                          | Salen del Backend; ya no hay URLs fijas en la app                                       |
+| Instructivo de autoarchivo (#331)        | `src/api/autoarchivo.ts`, `src/app/autoarchivo.tsx`                   | La sección opcional `## Instructivo` del cuerpo de la página trae el PDF                |
+| Bienvenida de Upecito (#330)             | `CarruselInicio`                                                      | Sin fotos publicadas o si falla la consulta                                             |
 
 ### El préstamo de tablets (HU-22 a HU-24, HU-31 y #310)
+
+Inventario → Incidencias, con permiso `tablets`, consulta la lista paginada
+`tablets/incidents/`. Los filtros de tipo y fechas van al servidor. La búsqueda de texto
+se aplica a los resultados obtenidos y los mocks se derivan de préstamos vencidos y
+devoluciones con novedades.
 
 Desde el #310 el préstamo funciona como en el Backend (`apps/tablets/services.py`):
 
@@ -525,17 +621,16 @@ Los **datos y la lógica** de un mock van en `src/api/mocks/<módulo>.ts`. La fu
 `src/api/<módulo>.ts` los importa y decide:
 
 ```ts
-// src/api/asesorias.ts
+// src/api/asesorias.ts (extracto)
 import { CITAS_ASESORIA } from './mocks/asesorias';
 
 let citas: Cita[] = CITAS_ASESORIA.map((cita) => ({ ...cita }));
 
-// simplificado
 export async function obtenerMisCitas(usuarioId: string): Promise<Cita[]> {
-  if (USAR_MOCKS) {
-    return simularRed(citas.filter((c) => c.solicitanteId === usuarioId));
-  }
-  return peticion<Cita[]>('/asesorias/citas/mias/');
+  // Con la API: la lista del Backend, traducida por src/api/backend/asesorias.ts.
+  if (usaApi('asesorias')) return ordenarPorFecha(await misCitasBackend());
+  const mias = citas.filter((cita) => cita.solicitanteId === usuarioId);
+  return simularRed(ordenarPorFecha(mias).map((cita) => ({ ...cita })));
 }
 ```
 
@@ -554,24 +649,32 @@ Qué hace cada pieza:
   abre la app**. No se escriben fechas fijas: la demo quedaría vieja al día siguiente.
 - Cada cambio de estado deja **notificación, evento del historial y registro de uso**, igual que
   en la API real (ver [El rastro de cada cambio de estado](#el-rastro-de-cada-cambio-de-estado)).
+  Con la API, ese rastro lo deja el Backend.
+- **Los datos de demostración viven solo en los mocks.** Con la API, si el Backend falla, la
+  pantalla muestra el error con Reintentar; si no hay datos, el estado vacío. Nunca se rellena con
+  datos inventados (fotos del APK, condiciones de tablets, plazos por defecto…).
 
-### El paso a la API real, módulo por módulo
+### Conectar un módulo con la API
 
-Cuando un módulo deje de usar datos de prueba:
+Los 19 módulos ya están conectados. Para uno nuevo, o para un cambio del contrato:
 
-1. **Confirma la ruta y la forma de la respuesta** con el equipo de Backend. La app espera
-   `'AAAA-MM-DD'` para las fechas y `'HH:MM'` para las horas.
-2. **Deja el `peticion<T>(...)` escrito** en la rama `else` **aunque el endpoint todavía no
-   exista**. Así, el día que el Backend responda, solo hace falta apagar el mock.
-3. **Ajusta el tipo de `src/types`** si la respuesta no coincide. Es base compartida: necesita la
+1. **Comprueba el contrato desplegado**, no el de memoria: [OpenAPI](https://backend-biblioteca-njx5.onrender.com/api/schema/)
+   o [Swagger](https://backend-biblioteca-njx5.onrender.com/api/docs/). Revisa ruta, método,
+   permisos, campos, nulos, enums, la forma de los errores y si la lista es paginada.
+2. **Escribe el adaptador** en `src/api/backend/<módulo>.ts`: funciones puras de ida
+   (`…HaciaBackend`) y de vuelta (`…DesdeBackend`). Las fechas quedan `'AAAA-MM-DD'` y las horas
+   `'HH:MM'`; los estados y los días, con las tablas de `equivalencias.ts`.
+3. **En `src/api/<módulo>.ts`**, la rama `usaApi('<módulo>')` llama a `peticion()` con el adaptador;
+   la otra sigue con el mock.
+4. **Ajusta el tipo de `src/types`** solo si el dominio cambia. Es base compartida: necesita la
    aprobación de un guardián.
-4. **Quita el mock solo cuando la API responda** en desarrollo. Hasta entonces, el mock sigue
-   siendo el camino de la demo y de las pruebas de aceptación.
-5. **`EXPO_PUBLIC_API_URL` apunta a la IP del computador, no a `localhost`**: `localhost` desde el
-   celular es el propio celular.
+5. **Agrega el módulo a `EXPO_PUBLIC_API_MODULOS`** en `.env.example` y en el perfil `integracion`
+   de `eas.json`.
+6. **Prueba los dos caminos**: con mocks y con la API, incluidos permisos, errores y caché. En
+   modo mixto, los ids reales pueden no tener datos de prueba asociados.
 
-Un módulo a la vez, con su PR y su prueba. **No se apaga `USAR_MOCKS` de golpe**: con el Backend a
-medias, la app quedaría vacía en el resto de pantallas.
+El detalle de cada módulo (rutas, campos y lo que falta) está en
+[Integración con el Backend](integracion-backend.md).
 
 ### Cómo agregar una pantalla
 
@@ -638,14 +741,14 @@ pantallas.** La paleta exacta está en [paleta-colores.md](paleta-colores.md).
 
 Cuándo usar cada color:
 
-| Token | Cuándo |
-|---|---|
-| `colores.primario` | Botones, enlaces y texto de marca |
+| Token                    | Cuándo                                    |
+| ------------------------ | ----------------------------------------- |
+| `colores.primario`       | Botones, enlaces y texto de marca         |
 | `colores.primarioOscuro` | Bloques oscuros, siempre con texto blanco |
-| `colores.primarioSuave` | Fondos suaves de chips y contenedores |
-| `verdeUpc` | Solo en elementos grandes o decorativos |
-| `verdeClaroUpc` | Solo de fondo, con texto `colores.texto` |
-| `amarilloUpc` | Solo como acento pequeño |
+| `colores.primarioSuave`  | Fondos suaves de chips y contenedores     |
+| `verdeUpc`               | Solo en elementos grandes o decorativos   |
+| `verdeClaroUpc`          | Solo de fondo, con texto `colores.texto`  |
+| `amarilloUpc`            | Solo como acento pequeño                  |
 
 **Nunca** texto amarillo ni verde claro sobre blanco: no alcanza el contraste AA.
 
@@ -658,24 +761,32 @@ proporción del archivo.
 
 ### Los componentes compartidos
 
+`Esqueleto` dibuja placeholders para tarjetas, listas, cuadrículas y gráficas con
+`Animated`. Las formas son decorativas y el mensaje de carga sigue disponible para el
+lector de pantalla. La animación se detiene si se activa Reducir movimiento.
+
+`GraficaIndicador` comparte las vistas SVG de dona, líneas y barras horizontales entre
+Estadísticas y Afluencia semanal. La tarjeta recibe el tipo recomendado, mantiene la leyenda
+en texto y guarda la alternativa elegida en el almacenamiento local.
+
 Están en `src/components/ui`:
 
-| Componente | Cuándo |
-|---|---|
-| `Pantalla` | Envuelve toda pantalla. Lleva el isotipo y el menú de usuario arriba a la derecha |
-| `EncabezadoApilado` | Encabezado de las rutas apiladas |
-| `EstadoCarga`, `EstadoError`, `EstadoVacio` | Los tres estados obligatorios de una pantalla con datos; el de error lleva reintentar |
-| `BotonFlotante` | Crear algo nuevo, en la prop `flotante` de `Pantalla`. Se encoge al desplazar. No se usan botones largos de «Nuevo …» ni `AnimatedFAB` |
-| `MenuAcciones` | Las acciones de una tarjeta (tres puntos, con `ocupado` mientras guarda). Si la tarjeta tiene **una sola** acción, se toca la tarjeta entera, con `chevron-right` |
-| `PestanasFiltro` | Las secciones o estados de una pantalla, con `cantidad` y `alerta` |
-| `ChipsFiltro` | Filtrar una lista por un valor |
-| `EtiquetaEstado` | El estado de una solicitud, con texto y color |
-| `CampoHora` y `CampoNumerico` | Horas (cada 30 min) y cantidades (− y +) |
-| `Paginacion`, `ListaPaginada` y `usePaginacion` | Listas largas, de 10 en 10 (#161); `ListaPaginada` vuelve a la página 1 al cambiar el filtro |
-| `CampoDesplegable` | Elegir entre nombres largos (facultad, programa, filtros): un campo con ▾ que abre un menú del mismo ancho |
-| `PasosFormulario` | Los formularios de la comunidad por pasos, con Anterior, Siguiente y Enviar en el último |
-| `Upecito` | La mascota en sus poses, en los estados vacíos y en el tutorial |
-| `AvisoError`, `FilaInterruptor`, `MenuUsuario`, `EnConstruccion` | Avisos, interruptores, menú de la sesión y pantallas pendientes |
+| Componente                                                       | Cuándo                                                                                                                                                            |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Pantalla`                                                       | Envuelve toda pantalla. Lleva el isotipo y el menú de usuario arriba a la derecha                                                                                 |
+| `EncabezadoApilado`                                              | Encabezado de las rutas apiladas                                                                                                                                  |
+| `EstadoCarga`, `EstadoError`, `EstadoVacio`                      | Los tres estados obligatorios de una pantalla con datos; el de error lleva reintentar                                                                             |
+| `BotonFlotante`                                                  | Crear algo nuevo, en la prop `flotante` de `Pantalla`. Se encoge al desplazar. No se usan botones largos de «Nuevo …» ni `AnimatedFAB`                            |
+| `MenuAcciones`                                                   | Las acciones de una tarjeta (tres puntos, con `ocupado` mientras guarda). Si la tarjeta tiene **una sola** acción, se toca la tarjeta entera, con `chevron-right` |
+| `PestanasFiltro`                                                 | Las secciones o estados de una pantalla, con `cantidad` y `alerta`                                                                                                |
+| `ChipsFiltro`                                                    | Filtrar una lista por un valor                                                                                                                                    |
+| `EtiquetaEstado`                                                 | El estado de una solicitud, con texto y color                                                                                                                     |
+| `CampoHora` y `CampoNumerico`                                    | Horas (cada 30 min) y cantidades (− y +)                                                                                                                          |
+| `Paginacion`, `ListaPaginada` y `usePaginacion`                  | Listas largas, de 10 en 10 (#161); `ListaPaginada` vuelve a la página 1 al cambiar el filtro                                                                      |
+| `CampoDesplegable`                                               | Elegir entre nombres largos (facultad, programa, filtros): un campo con ▾ que abre un menú del mismo ancho                                                        |
+| `PasosFormulario`                                                | Los formularios de la comunidad por pasos, con Anterior, Siguiente y Enviar en el último                                                                          |
+| `Upecito`                                                        | La mascota en sus poses, en los estados vacíos y en el tutorial                                                                                                   |
+| `AvisoError`, `FilaInterruptor`, `MenuUsuario`, `EnConstruccion` | Avisos, interruptores, menú de la sesión y pantallas pendientes                                                                                                   |
 
 **Fechas, horas y cantidades nunca se escriben a mano.** Las fechas van con `SelectorFecha`
 (`src/components/espacios/`), las horas con `CampoHora` y las cantidades con `CampoNumerico`.
@@ -699,10 +810,14 @@ El proyecto vive en la organización **biblioupc** de Expo. Para lanzar builds h
 
 ```bash
 npx eas-cli@latest login
-npx eas-cli@latest build -p android --profile preview
+npx eas-cli@latest build -p android --profile integracion   # la app conectada a Render
+npx eas-cli@latest build -p android --profile preview       # la demostración, con datos de prueba
 ```
 
-- El perfil `preview` de `eas.json` produce un **APK** con `EXPO_PUBLIC_USAR_MOCKS=true`.
+- Los dos perfiles de `eas.json` producen un **APK**; ver [`eas.json`](#easjson) para sus
+  variables.
+- El APK conectado depende de Render: antes de probarlo, despierta el servidor abriendo
+  `https://backend-biblioteca-njx5.onrender.com/api/v1/health/`.
 - La compilación va en la nube: entre 10 y 30 minutos si la cola está libre, y hasta una hora o
   más cuando está cargada. **Se pide en cuanto se congela `develop`.**
 - La firma de Android la guarda Expo. No se sube al repositorio.
@@ -726,9 +841,9 @@ El orden importa. Saltarse un paso deja el README apuntando a un Release que no 
 **1. Sube la versión en los tres sitios:**
 
 ```
-app.json          → "version": "1.1.0"
-package.json      → "version": "1.1.0"
-package-lock.json → "version": "1.1.0"  y  packages[""].version: "1.1.0"
+app.json          → "version": "1.2.0"
+package.json      → "version": "1.2.0"
+package-lock.json → "version": "1.2.0"  y  packages[""].version: "1.2.0"
 ```
 
 Tienen que coincidir los tres para que **el APK, la etiqueta y el Release digan la misma
@@ -740,23 +855,24 @@ versión**. (`npm ci` no lee `app.json`; lo que se descuadra es lo que ve quien 
 
 Las dos ramas no se fusionan igual:
 
-| Rama | Cómo se fusiona | Por qué |
-|---|---|---|
-| PR hacia `develop` | **Squash** | Un commit por PR en el historial de la iteración |
+| Rama                  | Cómo se fusiona  | Por qué                                                    |
+| --------------------- | ---------------- | ---------------------------------------------------------- |
+| PR hacia `develop`    | **Squash**       | Un commit por PR en el historial de la iteración           |
 | PR `develop` → `main` | **Merge commit** | El cierre de la versión conserva la historia y se etiqueta |
 
 **4. Crea la etiqueta sobre `main`**, ya fusionado:
 
 ```bash
 git switch main && git pull
-git tag -a v1.1.0 -m "v1.1.0 · Versión 1.1"
-git push origin v1.1.0
+git tag -a v1.2.0 -m "v1.2.0 · Versión 1.2"
+git push origin v1.2.0
 ```
 
-**5. Publica el Release** con el APK adjunto y las notas. El archivo sigue la convención
-`biblioupc-v1.1.0.apk`.
+**5. Publica el Release** con los APK adjuntos y las notas. Los archivos siguen la convención
+`biblioupc-v1.2.0.apk` (perfil `integracion`) y `biblioupc-v1.2.0-demo.apk` (perfil `preview`).
+Los APK se generan **después** de subir la versión, para que digan la misma.
 
-**6. Recién entonces reparte el APK.** El README enlaza a `releases/tag/v1.1.0`; hasta que el
+**6. Recién entonces reparte el APK.** El README enlaza a `releases/tag/v1.2.0`; hasta que el
 Release exista, ese enlace da 404.
 
 ### Las ramas
@@ -766,12 +882,12 @@ Release exista, ese enlace da 404.
 - Los nombres son `feature/huNN-ui-…`, `feature/huNN-datos-…`, `fix/…`, `chore/…` o `docs/…`.
 - Una rama vive pocos días y nace de `develop` actualizado.
 
-| Prefijo | Para qué | Ejemplo |
-|---|---|---|
-| `feature/` | Una capa de una HU | `feature/hu14-datos-aprobacion-citas` |
-| `fix/` | Corregir algo ya fusionado | `fix/calendarios-dias-habiles` |
-| `chore/` | Base, configuración o dependencias | `chore/icono-upecito` |
-| `docs/` | Documentación | `docs/guia-tecnica` |
+| Prefijo    | Para qué                           | Ejemplo                               |
+| ---------- | ---------------------------------- | ------------------------------------- |
+| `feature/` | Una capa de una HU                 | `feature/hu14-datos-aprobacion-citas` |
+| `fix/`     | Corregir algo ya fusionado         | `fix/calendarios-dias-habiles`        |
+| `chore/`   | Base, configuración o dependencias | `chore/icono-upecito`                 |
+| `docs/`    | Documentación                      | `docs/guia-tecnica`                   |
 
 ### Los commits y los PR
 
@@ -866,33 +982,53 @@ el Django local del `.env` de ejemplo (`http://192.168.1.10:8000/api`). En Expo 
 Para probar un APK contra un servidor local hace falta un túnel HTTPS; en producción, el Backend
 va por HTTPS.
 
+### La app conectada tarda o dice «Conectando con la biblioteca»
+
+El servidor de Render se duerme cuando nadie lo usa, y la primera llamada lo despierta: puede
+tardar hasta un minuto. Ábrelo antes en el navegador
+(`https://backend-biblioteca-njx5.onrender.com/api/v1/health/`). Si pasa de 60 segundos,
+`peticion()` corta y la pantalla ofrece Reintentar.
+
+### Un 401 en una ruta pública
+
+Pasa en modo mixto cuando se manda un token que el Backend no reconoce. `peticion()` solo manda el
+token de una sesión real (`usaApi('sesion')`); si aparece un 401 así, revisa que `sesion` esté en
+`EXPO_PUBLIC_API_MODULOS` junto con el módulo que falla.
+
+### El typecheck pasa en un computador y falla en otro
+
+`expo-env.d.ts` está en `.gitignore` y tipa `process.env`. Quien lo tiene ve tipos que el resto
+no. Antes de abrir un PR, corre el typecheck sin ese archivo (muévelo un momento) para ver lo
+mismo que el resto del equipo.
+
 ### Trampas conocidas
 
 Son las que más rompen la app, y casi ninguna da un error claro:
 
-| Trampa | Por qué |
-|---|---|
-| **Nunca importar `'expo-notifications'` directamente** | Carga el módulo nativo de push y **Expo Go para Android se cae al abrir**. Se usa `src/hooks/useRecordatorios.ts`, que importa por archivo (`expo-notifications/build/…`) |
-| **El peso de la letra va con `fuentes.*`**, nunca con `fontWeight` | Android no aplica `fontWeight` a las fuentes cargadas: el texto se queda con el peso normal |
-| **Los diálogos de Paper (`Portal`) quedan fuera del `QueryClientProvider`** | Los hooks de datos van en la pantalla y el diálogo los recibe **por props** |
-| **Los paquetes se instalan con `npx expo install`** | `npm install` puede traer una versión incompatible con la SDK |
-| **Nunca `npm audit fix`** | Aunque npm lo sugiera al final de `npm ci`. Rompe versiones fijadas por Expo |
-| **Con React Compiler activo, `useWatch` y no `watch()`** | `watch()` no se re-ejecuta como el compilador espera |
-| **Un PDF de `expo-print` no se comparte tal cual** | En Expo Go, `shareAsync` responde «Not allowed to read file under given URL»: el archivo queda en una carpeta de expo-print. Se usa `guardarPdf()` (`src/utils/exportarPdf.ts`), que lo pide en base64 y lo escribe en `Paths.cache` |
-| **Los tipos de RN 0.88 son estrictos** | `onPress={() => handleSubmit(fn)()}`, y en `tabBarIcon` el `color` es `ColorValue` |
+| Trampa                                                                      | Por qué                                                                                                                                                                                                                              |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Nunca importar `'expo-notifications'` directamente**                      | Carga el módulo nativo de push y **Expo Go para Android se cae al abrir**. Se usa `src/hooks/useRecordatorios.ts`, que importa por archivo (`expo-notifications/build/…`)                                                            |
+| **El peso de la letra va con `fuentes.*`**, nunca con `fontWeight`          | Android no aplica `fontWeight` a las fuentes cargadas: el texto se queda con el peso normal                                                                                                                                          |
+| **Los diálogos de Paper (`Portal`) quedan fuera del `QueryClientProvider`** | Los hooks de datos van en la pantalla y el diálogo los recibe **por props**                                                                                                                                                          |
+| **Los paquetes se instalan con `npx expo install`**                         | `npm install` puede traer una versión incompatible con la SDK                                                                                                                                                                        |
+| **Nunca `npm audit fix`**                                                   | Aunque npm lo sugiera al final de `npm ci`. Rompe versiones fijadas por Expo                                                                                                                                                         |
+| **Con React Compiler activo, `useWatch` y no `watch()`**                    | `watch()` no se re-ejecuta como el compilador espera                                                                                                                                                                                 |
+| **Un PDF de `expo-print` no se comparte tal cual**                          | En Expo Go, `shareAsync` responde «Not allowed to read file under given URL»: el archivo queda en una carpeta de expo-print. Se usa `guardarPdf()` (`src/utils/exportarPdf.ts`), que lo pide en base64 y lo escribe en `Paths.cache` |
+| **Los tipos de RN 0.88 son estrictos**                                      | `onPress={() => handleSubmit(fn)()}`, y en `tabBarIcon` el `color` es `ColorValue`                                                                                                                                                   |
 
 ## Anexo: la integración con el Backend
 
-La app se entrega con datos de prueba. La comparación del **23 de noviembre de 2026** contra el
-Backend (`develop` `53d1350`, esquema 2.0.1) dice que la app llama **103 endpoints**: **75** tienen
-contraparte (algunos con otro método, ruta o campos) y **28** faltan. Casi todo lo que falta son
-funciones nuevas de la 1.1: guías, fotos de Inicio, permisos por persona, la firma de la constancia,
-la sede y los indicadores de estadísticas.
+Desde la versión 1.2, **la app se entrega conectada** al Backend en Render (versión **2.3.0**, al
+25 de noviembre de 2026): los 19 módulos usan la API en el APK del perfil `integracion`. El APK
+`preview` sigue con datos de prueba para las demostraciones.
 
-- **El inventario completo**, endpoint por endpoint y campo por campo, con el orden para apagar
-  `USAR_MOCKS` módulo por módulo, está en [Integración con el Backend](integracion-backend.md).
-- **Lo que se le pide al Backend**, con prioridades, campos y preguntas, está en el documento
-  «App móvil y Backend: campos pendientes y archivos», que se les envía.
 - **Lo que adapta la app por su cuenta** (rutas en inglés con `/api/v1/`, inicio de sesión con
-  `access` y `refresh`, paginación, días de la semana, nombres de campos y estados) va en una capa de
-  traducción en `src/api/cliente.ts`, sin cambios del Backend.
+  `access` y `refresh`, paginación, días de la semana, nombres de campos y estados) va en
+  `src/api/cliente.ts` y en los adaptadores de `src/api/backend/`.
+- **El inventario completo**, módulo por módulo, con lo que se adaptó y lo que se pidió al Backend
+  (versiones 2.1.0 a 2.3.0), está en [Integración con el Backend](integracion-backend.md).
+- **Lo que falta de otros equipos** está en el issue #328: la URL de Koha para el personal, que el
+  servidor quede despierto para las demostraciones, y la respuesta del Frontend web sobre estados,
+  indicadores y diseño.
+- **Para después:** las cuentas de egresados (el Backend no tiene ese tipo de usuario) y el push
+  desde el servidor.

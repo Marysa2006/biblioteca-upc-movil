@@ -21,7 +21,12 @@ import { periodoDe } from '@/utils/estadisticas';
 
 import { USUARIOS_DIRECTORIO } from './mocks/usuarios';
 
-import { peticion, simularRed, USAR_MOCKS } from './cliente';
+import {
+  consultaEstadisticas,
+  indicadoresDesdeBackend,
+  type ResumenBackend,
+} from './backend/estadisticas';
+import { peticion, peticionRespuesta, simularRed, usaApi } from './cliente';
 import { REGISTROS_USO } from './mocks/estadisticas';
 
 /** Copia mutable: con mocks, lo que se registra se ve durante la sesión. */
@@ -54,6 +59,20 @@ export type OperacionUso = {
    */
   respondida?: boolean;
 };
+
+export async function obtenerResumenEstadistico(filtros: FiltrosEstadisticas = {}) {
+  const respuesta = await peticion<ResumenBackend>(
+    `/statistics/summary/${consultaEstadisticas(filtros)}`,
+  );
+  return indicadoresDesdeBackend(respuesta);
+}
+
+export function descargarEstadisticas(
+  filtros: FiltrosEstadisticas,
+  formato: 'csv' | 'pdf' | 'xlsx',
+) {
+  return peticionRespuesta(`/statistics/export/${consultaEstadisticas(filtros, formato)}`);
+}
 
 /** Hoy en la hora del celular, 'AAAA-MM-DD'. */
 function hoy(): string {
@@ -121,7 +140,11 @@ export function filtrarRegistros(
   return lista.filter((registro) => {
     if (filtros.desde && registro.fecha < filtros.desde) return false;
     if (filtros.hasta && registro.fecha > filtros.hasta) return false;
-    if (filtros.servicio && filtros.servicio !== 'todos' && registro.servicio !== filtros.servicio) {
+    if (
+      filtros.servicio &&
+      filtros.servicio !== 'todos' &&
+      registro.servicio !== filtros.servicio
+    ) {
       return false;
     }
     if (
@@ -131,22 +154,38 @@ export function filtrarRegistros(
     ) {
       return false;
     }
-    if (filtros.programa && filtros.programa !== 'todos' && registro.programa !== filtros.programa) {
+    if (
+      filtros.programa &&
+      filtros.programa !== 'todos' &&
+      registro.programa !== filtros.programa
+    ) {
       return false;
     }
     // Versión 1.1 (#259): los tres cruces nuevos.
-    if (filtros.facultad && filtros.facultad !== 'todos' && registro.facultad !== filtros.facultad) {
+    if (
+      filtros.facultad &&
+      filtros.facultad !== 'todos' &&
+      registro.facultad !== filtros.facultad
+    ) {
       return false;
     }
     if (filtros.sede && filtros.sede !== 'todos' && registro.sede !== filtros.sede) {
       return false;
     }
-    if (filtros.periodo && filtros.periodo !== 'todos' && periodoDe(registro.fecha) !== filtros.periodo) {
+    if (
+      filtros.periodo &&
+      filtros.periodo !== 'todos' &&
+      periodoDe(registro.fecha) !== filtros.periodo
+    ) {
       return false;
     }
     // @deprecated: el semestre del estudiante ya no es un filtro (#278); se sigue aceptando para
     // no romper a quien lo use, pero el cruce de tiempo es `periodo`.
-    if (filtros.semestre && filtros.semestre !== 'todos' && registro.semestre !== filtros.semestre) {
+    if (
+      filtros.semestre &&
+      filtros.semestre !== 'todos' &&
+      registro.semestre !== filtros.semestre
+    ) {
       return false;
     }
     return true;
@@ -155,22 +194,11 @@ export function filtrarRegistros(
 
 /** Registros de uso que cumplen los filtros, del más reciente al más antiguo (HU-25, CA3). */
 export function obtenerRegistrosUso(filtros: FiltrosEstadisticas = {}): Promise<RegistroUso[]> {
-  if (USAR_MOCKS) {
-    const filtrados = filtrarRegistros(registros, filtros).sort((a, b) =>
-      b.fecha.localeCompare(a.fecha),
-    );
-    return simularRed(filtrados.map((registro) => ({ ...registro })));
-  }
-  const consulta = new URLSearchParams();
-  if (filtros.desde) consulta.set('desde', filtros.desde);
-  if (filtros.hasta) consulta.set('hasta', filtros.hasta);
-  if (filtros.servicio && filtros.servicio !== 'todos') consulta.set('servicio', filtros.servicio);
-  if (filtros.tipoUsuario && filtros.tipoUsuario !== 'todos') {
-    consulta.set('tipo_usuario', filtros.tipoUsuario);
-  }
-  if (filtros.programa && filtros.programa !== 'todos') consulta.set('programa', filtros.programa);
-  const cadena = consulta.toString();
-  return peticion<RegistroUso[]>(`/estadisticas/registros/${cadena ? `?${cadena}` : ''}`);
+  if (usaApi('estadisticas')) return Promise.resolve([]);
+  const filtrados = filtrarRegistros(registros, filtros).sort((a, b) =>
+    b.fecha.localeCompare(a.fecha),
+  );
+  return simularRed(filtrados.map((registro) => ({ ...registro })));
 }
 
 /** Para las pruebas y los mocks: la lista actual, sin copiar (no la expongas a las pantallas). */
@@ -185,7 +213,6 @@ export function reiniciarRegistrosDePrueba(): void {
 
 /** Tipo de usuario tal como lo espera el registro; útil para no repetir el cast en los mocks. */
 export type TipoUsuarioUso = TipoUsuario | typeof NO_INFORMADO;
-
 
 /** Datos del solicitante para el registro de uso (lo comparten reservas, asesorías y tablets). */
 export function datosDeSolicitante(usuarioId: string) {

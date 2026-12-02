@@ -18,9 +18,17 @@ type Props = {
   cambiando: boolean;
   onEditar: () => void;
   onCambiarEstado: () => void;
+  onEliminar?: () => void;
 };
 
-export function TarjetaTema({ tema, jornadas, cambiando, onEditar, onCambiarEstado }: Props) {
+export function TarjetaTema({
+  tema,
+  jornadas,
+  cambiando,
+  onEditar,
+  onCambiarEstado,
+  onEliminar,
+}: Props) {
   const { activo } = tema;
 
   return (
@@ -48,6 +56,16 @@ export function TarjetaTema({ tema, jornadas, cambiando, onEditar, onCambiarEsta
               onPress: onCambiarEstado,
               etiqueta: `${activo ? 'Desactivar' : 'Activar'} el tema ${tema.nombre}`,
             },
+            ...(!activo && onEliminar
+              ? [
+                  {
+                    titulo: 'Eliminar',
+                    icono: 'delete-outline',
+                    onPress: onEliminar,
+                    etiqueta: `Eliminar el tema ${tema.nombre}`,
+                  },
+                ]
+              : []),
           ]}
           descripcion={`Acciones del tema ${tema.nombre}`}
           ocupado={cambiando}

@@ -24,6 +24,7 @@ import {
   textoPlazoCancelacion,
 } from '@/utils/asesorias';
 import { fechaCompleta } from '@/utils/calendario';
+import { textoHorario } from '@/utils/fechas';
 import { NOMBRE_MODALIDAD } from '@/utils/jornadas';
 
 type Props = {
@@ -35,7 +36,7 @@ type Props = {
 };
 
 export function TarjetaCita({ cita, horasCancelacion, onCancelar, onReprogramar }: Props) {
-  const cuando = `${fechaCompleta(cita.fecha)} · ${cita.horaInicio} – ${cita.horaFin}`;
+  const cuando = `${fechaCompleta(cita.fecha)} · ${textoHorario(cita.horaInicio, cita.horaFin)}`;
   const puedeCambiar = puedeCancelarCita(cita, horasCancelacion);
   const fueraDePlazo = citaEnCurso(cita) && !puedeCambiar;
   const pedida = fechaPedidaCita(cita);
@@ -88,7 +89,7 @@ export function TarjetaCita({ cita, horasCancelacion, onCancelar, onReprogramar 
       ) : null}
 
       <BotonEnlaceCita cita={cita} />
-      <BotonRegistrarAsistencia cita={cita} />
+      <BotonRegistrarAsistencia sesion={cita} tipo="cita" />
 
       {fueraDePlazo ? (
         <Text variant="bodySmall" style={estilos.secundario}>

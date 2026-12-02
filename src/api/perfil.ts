@@ -1,32 +1,55 @@
 /**
  * Perfil del usuario (HU-06): consultar y actualizar.
  *
- * Los datos institucionales vienen de la sesión (no se editan); los editables se
- * guardan aparte, por id de usuario.
- * Mismo patrón que src/api/servicios.ts: pantalla → hook → función → mock.
- *
- * La ruta '/perfil/' es provisional: confírmenla con el equipo de Backend.
+ * Los datos institucionales vienen de la cuenta (no se editan). Con datos de prueba, los editables
+ * se guardan aparte, por id de usuario. Con la API (módulo `sesion` de `usaApi()`), `GET /me/` y
+ * `PATCH /me/` del Backend; la dirección no existe allá, así que no se envía (la pantalla la oculta).
+ * Mismo patrón que src/api/servicios.ts: pantalla → hook → función → mock o API.
  */
 import type { DatosEditablesPerfil, Perfil, Usuario } from '@/types';
+import { CELULAR, MENSAJE_CELULAR } from '@/utils/solicitante';
 
-import { ErrorApi, peticion, simularRed, USAR_MOCKS } from './cliente';
+import { archivoParaSubir } from './backend/archivos';
+import { perfilDesdeBackend, type PerfilBackend } from './backend/usuarios';
+import { ErrorApi, peticion, simularRed, usaApi } from './cliente';
+import { firmaEnDirectorio } from './usuarios';
 import { EDITABLES_PRUEBA } from './mocks/perfil';
 
 /**
  * Copia en memoria de los datos editables, por id de usuario: los cambios se mantienen
- * mientras la app está abierta y se pierden al recargar (provisional hasta la API real).
+ * mientras la app está abierta y se pierden al recargar (solo datos de prueba).
  */
 const editablesPorUsuario: Record<string, DatosEditablesPerfil> = { ...EDITABLES_PRUEBA };
+const fotosPorUsuario = new Map<string, string | undefined>();
 
-/** Teléfono válido: solo dígitos, entre 7 y 10. */
-const TELEFONO_VALIDO = /^[0-9]{7,10}$/;
+export type FotoPerfil = { uri: string; nombre: string; tipo: string; peso: number; archivo?: Blob };
+
+export function validarFotoPerfil(foto: FotoPerfil): void {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(foto.tipo)) {
+    throw new ErrorApi(400, 'Elige una foto JPG, PNG o WEBP.');
+  }
+  if (!Number.isFinite(foto.peso) || foto.peso <= 0) {
+    throw new ErrorApi(400, 'No pudimos comprobar el tamaño de la foto.');
+  }
+  if (foto.peso > 5 * 1024 * 1024) {
+    throw new ErrorApi(400, 'La foto debe pesar como máximo 5 MB.');
+  }
+}
+
+function perfilDePrueba(usuario: Usuario): Perfil {
+  const foto = fotosPorUsuario.has(usuario.id) ? fotosPorUsuario.get(usuario.id) : usuario.foto;
+  return { ...usuario, ...editablesPorUsuario[usuario.id], foto, admiteFirma: true, firma: firmaEnDirectorio(usuario.id) };
+}
+
+/** ¿El perfil tiene dirección? Solo con datos de prueba: el Backend no la tiene. */
+export const PERFIL_CON_DIRECCION = !usaApi('sesion');
 
 /** Combina los datos institucionales de la sesión con los editables guardados. */
-export function obtenerPerfil(usuario: Usuario): Promise<Perfil> {
-  if (USAR_MOCKS) {
-    return simularRed({ ...usuario, ...editablesPorUsuario[usuario.id] });
+export async function obtenerPerfil(usuario: Usuario): Promise<Perfil> {
+  if (!usaApi('sesion')) {
+    return simularRed(perfilDePrueba(usuario));
   }
-  return peticion<Perfil>('/perfil/');
+  return perfilDesdeBackend(usuario, await peticion<PerfilBackend>('/me/'));
 }
 
 /**
@@ -37,17 +60,16 @@ export function guardarCelularRegistrado(usuarioId: string, celular: string): vo
   editablesPorUsuario[usuarioId] = { ...editablesPorUsuario[usuarioId], telefono: celular };
 }
 
-export function actualizarPerfil(
+export async function actualizarPerfil(
   usuario: Usuario,
   datos: DatosEditablesPerfil,
 ): Promise<Perfil> {
-  if (USAR_MOCKS) {
-    // El teléfono es opcional: vacío es válido; solo se valida si trae texto.
+  if (!usaApi('sesion')) {
+    // El teléfono es opcional: vacío es válido; solo se valida si trae texto. Misma regla que el
+    // Backend: celular de 10 dígitos que empieza por 3.
     const telefono = datos.telefono?.trim();
-    if (telefono && !TELEFONO_VALIDO.test(telefono)) {
-      return Promise.reject(
-        new ErrorApi(400, 'El teléfono debe tener entre 7 y 10 dígitos, sin espacios ni letras.'),
-      );
+    if (telefono && !CELULAR.test(telefono)) {
+      return Promise.reject(new ErrorApi(400, MENSAJE_CELULAR));
     }
 
     // Solo se reemplazan los campos que vienen en "datos"; el resto se conserva.
@@ -59,8 +81,30 @@ export function actualizarPerfil(
       guardados.direccion = datos.direccion;
     }
     editablesPorUsuario[usuario.id] = guardados;
-    return simularRed({ ...usuario, ...guardados });
+    return simularRed(perfilDePrueba(usuario));
   }
 
-  return peticion<Perfil>('/perfil/', { method: 'PATCH', body: JSON.stringify(datos) });
+  // Vacío borra el teléfono. Los demás campos que el Backend deja editar (programa, sede…) no
+  // se editan desde la app.
+  const perfil = await peticion<PerfilBackend>('/me/', {
+    method: 'PATCH',
+    body: JSON.stringify({ phone: datos.telefono ?? '' }),
+  });
+  return perfilDesdeBackend(usuario, perfil);
+}
+
+export async function actualizarFotoPerfil(usuario: Usuario, foto: FotoPerfil | null): Promise<Perfil> {
+  if (foto) validarFotoPerfil(foto);
+  if (!usaApi('sesion')) {
+    fotosPorUsuario.set(usuario.id, foto?.uri);
+    return simularRed(perfilDePrueba(usuario));
+  }
+  let body: FormData | string = JSON.stringify({ photo: null });
+  if (foto) {
+    const datos = new FormData();
+    const archivo = foto.archivo ?? (await archivoParaSubir(foto.uri, foto.nombre, foto.tipo));
+    datos.append('photo', archivo, foto.nombre);
+    body = datos;
+  }
+  return perfilDesdeBackend(usuario, await peticion<PerfilBackend>('/me/', { method: 'PATCH', body }));
 }

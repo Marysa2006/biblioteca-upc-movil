@@ -7,7 +7,7 @@ export { DialogoTexto } from './DialogoTexto';
 export { ChipsFiltro, type OpcionFiltro } from './ChipsFiltro';
 export { EncabezadoApilado } from './EncabezadoApilado';
 export { EnConstruccion } from './EnConstruccion';
-export { EstadoCarga, EstadoError, EstadoVacio } from './Estados';
+export { AvisoConexionLenta, EstadoCarga, EstadoError, EstadoVacio } from './Estados';
 export { EtiquetaEstado } from './EtiquetaEstado';
 export { FilaInterruptor } from './FilaInterruptor';
 export { MenuAcciones, type AccionMenu } from './MenuAcciones';
@@ -16,3 +16,5 @@ export { Pantalla, useSubirAlInicio } from './Pantalla';
 export { PasosFormulario, type PasoFormulario } from './PasosFormulario';
 export { PestanasFiltro, type OpcionPestana } from './PestanasFiltro';
 export { Upecito, type PoseUpecito } from './Upecito';
+
+export { Esqueleto } from './Esqueleto';

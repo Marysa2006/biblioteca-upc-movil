@@ -20,10 +20,30 @@ import { leerCodigoAsistencia } from '@/utils/asistencia';
 import { hoyISO } from '@/utils/fechas';
 import { ahoraFechaHora } from '@/utils/tablets';
 
-import { ErrorApi, peticion, simularRed, USAR_MOCKS } from './cliente';
+import { ErrorApi, peticion, peticionRespuesta, simularRed, usaApi, USAR_MOCKS } from './cliente';
+import {
+  asistenciaDesdeBackend,
+  asistenciaManualHaciaBackend,
+  codigoDesdeBackend,
+  listaAsistenciaDesdeBackend,
+  type DatosAsistenciaManual,
+  type QrAsistenciaBackend,
+  type RegistroAsistenciaBackend,
+} from './backend/asistencia';
 import { registrarUso } from './estadisticas';
 import { obtenerParametros } from './parametros';
-import { USUARIOS_DIRECTORIO } from './mocks/usuarios';
+import { crearNotificacion } from './notificaciones';
+import { obtenerPersonaDePrueba } from './usuarios';
+
+export type { DatosAsistenciaManual } from './backend/asistencia';
+
+export async function obtenerCodigoAsistencia(sesionId: string) {
+  if (!usaApi('asistencia')) return (await abrirAsistencia(sesionId)).codigo;
+  const respuesta = await peticion<QrAsistenciaBackend>(
+    `/attendance/${encodeURIComponent(sesionId)}/qr/`,
+  );
+  return codigoDesdeBackend(respuesta);
+}
 
 /**
  * Cuántos minutos sirve el código de una sesión (CA1: tiempo limitado).
@@ -45,22 +65,19 @@ type EstadoAsistencia = {
 const asistencias = new Map<string, EstadoAsistencia>();
 
 /**
- * DATOS DE PRUEBA (HU-32): la cita de hoy de Laura (cit-6) empieza con la asistencia abierta y
- * un código fijo. Los datos de prueba viven en la memoria de cada celular, así que el QR que
- * muestra el facilitador en otro equipo no existe en el de Laura; con este código, el QR se
- * puede imprimir o mostrar en un computador y probar el registro en un solo celular. Si el
- * facilitador abre la asistencia de cit-6, ve este mismo código (abrirAsistencia lo reutiliza).
+ * QR fijos para la asesoría de Laura y la capacitación de Carlos de hoy. Permiten
+ * probar los códigos entre dispositivos, ya que cada teléfono guarda sus mocks en memoria.
  */
 export const CITA_ASISTENCIA_PRUEBA = 'cit-6';
 export const CODIGO_ASISTENCIA_PRUEBA = '246810';
 
 if (USAR_MOCKS) {
-  asistencias.set(CITA_ASISTENCIA_PRUEBA, {
-    codigo: CODIGO_ASISTENCIA_PRUEBA,
-    vence: `${hoyISO()} 23:59`,
-    cerrada: false,
-    registros: [],
-  });
+  for (const [id, codigo] of [
+    [CITA_ASISTENCIA_PRUEBA, CODIGO_ASISTENCIA_PRUEBA],
+    ['cap-2', '135790'],
+  ]) {
+    asistencias.set(id, { codigo, vence: hoyISO() + ' 23:59', cerrada: false, registros: [] });
+  }
 }
 
 /** Estado de la sesión, creándolo vacío la primera vez. */
@@ -130,32 +147,32 @@ export async function abrirAsistencia(sesionId: string): Promise<AsistenciaSesio
   if (!sesionId?.trim()) {
     throw new ErrorApi(400, 'Falta la sesión.');
   }
-  if (USAR_MOCKS) {
-    const estado = estadoDe(sesionId);
-    if (estado.cerrada) {
-      throw new ErrorApi(400, 'Esta asistencia ya se cerró.');
-    }
-    const ahora = ahoraFechaHora();
-    const vigente = estado.codigo !== null && estado.vence !== null && estado.vence > ahora;
-    if (!vigente) {
-      // #278: la vigencia la fija `Parametros.horasVigenciaQr` (`attendance-qr-hours`).
-      const parametros = await obtenerParametros();
-      estado.codigo = codigoTemporal(sesionId);
-      estado.vence = sumarMinutos(ahora, parametros.horasVigenciaQr * 60);
-    }
-    return simularRed(aAsistencia(sesionId));
+  if (usaApi('asistencia')) throw new ErrorApi(400, 'El QR está disponible automáticamente.');
+  const estado = estadoDe(sesionId);
+  if (estado.cerrada) {
+    throw new ErrorApi(400, 'Esta asistencia ya se cerró.');
   }
-  return peticion<AsistenciaSesion>(`/asesorias/citas/${sesionId}/asistencia/abrir/`, {
-    method: 'POST',
-  });
+  const ahora = ahoraFechaHora();
+  const vigente = estado.codigo !== null && estado.vence !== null && estado.vence > ahora;
+  if (!vigente) {
+    // #278: la vigencia la fija `Parametros.horasVigenciaQr` (`attendance-qr-hours`).
+    const parametros = await obtenerParametros();
+    if (parametros.horasVigenciaQr == null)
+      throw new ErrorApi(400, 'No hay una vigencia del QR configurada.');
+    estado.codigo = codigoTemporal(sesionId);
+    estado.vence = sumarMinutos(ahora, parametros.horasVigenciaQr * 60);
+  }
+  return simularRed(aAsistencia(sesionId));
 }
 
 /** Asistentes de la sesión, del primero al último que se registró (CA2). */
 export function obtenerAsistentes(sesionId: string): Promise<AsistenciaSesion> {
-  if (USAR_MOCKS) {
-    return simularRed(aAsistencia(sesionId));
+  if (usaApi('asistencia')) {
+    return peticion<RegistroAsistenciaBackend[]>(
+      `/attendance/${encodeURIComponent(sesionId)}/`,
+    ).then((lista) => listaAsistenciaDesdeBackend(sesionId, lista));
   }
-  return peticion<AsistenciaSesion>(`/asesorias/citas/${sesionId}/asistencia/`);
+  return simularRed(aAsistencia(sesionId));
 }
 
 /**
@@ -163,7 +180,7 @@ export function obtenerAsistentes(sesionId: string): Promise<AsistenciaSesion> {
  * de la sesión, si ya venció o si la asistencia está cerrada (CA4), y si la persona ya se
  * registró (no se cuenta dos veces).
  */
-export function registrarAsistenciaQr(
+function registrarAsistenciaQr(
   sesionId: string,
   codigo: string,
   usuarioId: string,
@@ -185,10 +202,9 @@ export function registrarAsistenciaQr(
     agregarRegistro(sesionId, usuarioId, 'qr');
     return simularRed(aAsistencia(sesionId));
   }
-  return peticion<AsistenciaSesion>(`/asesorias/citas/${sesionId}/asistencia/qr/`, {
-    method: 'POST',
-    body: JSON.stringify({ codigo, usuarioId }),
-  });
+  return Promise.reject(
+    new ErrorApi(400, 'Escanea el QR de la sesión para registrar la asistencia.'),
+  );
 }
 
 /**
@@ -200,7 +216,24 @@ export function registrarAsistenciaQr(
 export async function registrarAsistencia(
   codigo: string,
   usuario: Usuario,
-): Promise<AsistenciaSesion> {
+): Promise<AsistenciaSesion & { yaRegistrada?: boolean }> {
+  if (usaApi('asistencia')) {
+    const token = codigo.trim();
+    if (!token) throw new ErrorApi(400, 'Escanea el código QR de la sesión.');
+    const respuesta = await peticionRespuesta('/attendance/', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    });
+    const registro = asistenciaDesdeBackend((await respuesta.json()) as RegistroAsistenciaBackend);
+    return {
+      sesionId: registro.sesionId,
+      codigo: null,
+      registros: [registro],
+      total: 1,
+      cerrada: false,
+      yaRegistrada: respuesta.status === 200,
+    };
+  }
   const datos = leerCodigoAsistencia(codigo);
   if (!datos) {
     throw new ErrorApi(400, 'Ese código no es de una asistencia.');
@@ -211,7 +244,7 @@ export async function registrarAsistencia(
   registrarUso({
     id: `uso-asistencia-${datos.sesionId}-${usuario.id}`,
     usuario,
-    servicio: 'asesorias',
+    servicio: datos.sesionId.startsWith('cap-') ? 'capacitaciones' : 'asesorias',
     finalidad: 'Asistencia con QR',
     fecha: hoyISO(),
     estado: 'completada',
@@ -225,7 +258,7 @@ function agregarRegistro(sesionId: string, usuarioId: string, medio: MedioAsiste
   if (estado.registros.some((registro) => registro.usuarioId === usuarioId)) {
     return;
   }
-  const persona = USUARIOS_DIRECTORIO.find((usuario) => usuario.id === usuarioId);
+  const persona = obtenerPersonaDePrueba(usuarioId);
   estado.registros = [
     ...estado.registros,
     {
@@ -247,26 +280,81 @@ function agregarRegistro(sesionId: string, usuarioId: string, medio: MedioAsiste
  */
 export function marcarAsistenciaManual(
   sesionId: string,
-  usuarioId: string,
-): Promise<AsistenciaSesion> {
-  if (USAR_MOCKS) {
-    const estado = estadoDe(sesionId);
-    if (estado.cerrada) {
-      return Promise.reject(new ErrorApi(400, 'La asistencia de esta sesión ya cerró.'));
+  entrada: string | DatosAsistenciaManual,
+): Promise<AsistenciaSesion | RegistroAsistencia> {
+  const datos = typeof entrada === 'string' ? { usuarioId: entrada } : entrada;
+  if (usaApi('asistencia')) {
+    if (!('usuarioId' in datos ? datos.usuarioId.trim() : datos.nombre.trim())) {
+      return Promise.reject(new ErrorApi(400, 'Indica la persona que asistió.'));
     }
-    if (!usuarioId?.trim()) {
-      return Promise.reject(new ErrorApi(400, 'Elige a la persona que asistió.'));
+    return peticion<RegistroAsistenciaBackend>(
+      `/attendance/${encodeURIComponent(sesionId)}/manual/`,
+      {
+        method: 'POST',
+        body: JSON.stringify(asistenciaManualHaciaBackend(datos)),
+      },
+    ).then(asistenciaDesdeBackend);
+  }
+  const usuarioId = 'usuarioId' in datos ? datos.usuarioId : '';
+  const estado = estadoDe(sesionId);
+  if (estado.cerrada) {
+    return Promise.reject(new ErrorApi(400, 'La asistencia de esta sesión ya cerró.'));
+  }
+  if ('nombre' in datos) {
+    const nombre = datos.nombre.trim();
+    if (!nombre) return Promise.reject(new ErrorApi(400, 'Indica el nombre de la persona.'));
+    const id = `asi-manual-${sesionId}-${nombre.toLocaleLowerCase()}`;
+    if (!estado.registros.some((registro) => registro.id === id)) {
+      estado.registros = [
+        ...estado.registros,
+        {
+          id,
+          sesionId,
+          usuarioId: '',
+          nombre,
+          programa: datos.programa?.trim(),
+          semestre: datos.semestre?.trim(),
+          tipoUsuario: datos.tipo,
+          fechaHora: ahoraFechaHora(),
+          medio: 'manual',
+        },
+      ];
+      registrarUso({
+        id: `uso-${id}`,
+        servicio: sesionId.startsWith('cap-') ? 'capacitaciones' : 'asesorias',
+        finalidad: 'Asistencia manual',
+        fecha: hoyISO(),
+        estado: 'completada',
+      });
     }
-    if (!USUARIOS_DIRECTORIO.some((usuario) => usuario.id === usuarioId)) {
-      return Promise.reject(new ErrorApi(404, 'Esa persona no existe.'));
-    }
-    agregarRegistro(sesionId, usuarioId, 'manual');
     return simularRed(aAsistencia(sesionId));
   }
-  return peticion<AsistenciaSesion>(`/asesorias/citas/${sesionId}/asistencia/manual/`, {
-    method: 'POST',
-    body: JSON.stringify({ usuarioId }),
+  if (!usuarioId?.trim()) {
+    return Promise.reject(new ErrorApi(400, 'Elige a la persona que asistió.'));
+  }
+  const usuario = obtenerPersonaDePrueba(usuarioId);
+  if (!usuario) {
+    return Promise.reject(new ErrorApi(404, 'Esa persona no existe.'));
+  }
+  if (estado.registros.some((registro) => registro.usuarioId === usuarioId)) {
+    return simularRed(aAsistencia(sesionId));
+  }
+  agregarRegistro(sesionId, usuarioId, 'manual');
+  crearNotificacion({
+    usuarioId,
+    solicitudId: '',
+    titulo: 'Asistencia registrada',
+    mensaje: 'El personal registró tu asistencia a la sesión.',
   });
+  registrarUso({
+    id: `uso-asistencia-${sesionId}-${usuarioId}`,
+    usuario,
+    servicio: sesionId.startsWith('cap-') ? 'capacitaciones' : 'asesorias',
+    finalidad: 'Asistencia manual',
+    fecha: hoyISO(),
+    estado: 'completada',
+  });
+  return simularRed(aAsistencia(sesionId));
 }
 
 /**
@@ -274,17 +362,14 @@ export function marcarAsistenciaManual(
  * de asistentes para la vista del facilitador.
  */
 export function cerrarAsistencia(sesionId: string): Promise<AsistenciaSesion> {
-  if (USAR_MOCKS) {
-    const estado = estadoDe(sesionId);
-    if (estado.cerrada) {
-      return Promise.reject(new ErrorApi(400, 'Esta asistencia ya estaba cerrada.'));
-    }
-    estado.cerrada = true;
-    return simularRed(aAsistencia(sesionId));
+  if (usaApi('asistencia'))
+    return Promise.reject(new ErrorApi(400, 'El QR vence automáticamente.'));
+  const estado = estadoDe(sesionId);
+  if (estado.cerrada) {
+    return Promise.reject(new ErrorApi(400, 'Esta asistencia ya estaba cerrada.'));
   }
-  return peticion<AsistenciaSesion>(`/asesorias/citas/${sesionId}/asistencia/cerrar/`, {
-    method: 'POST',
-  });
+  estado.cerrada = true;
+  return simularRed(aAsistencia(sesionId));
 }
 
 /** @internal Reinicia la asistencia de las pruebas (solo para los tests). */

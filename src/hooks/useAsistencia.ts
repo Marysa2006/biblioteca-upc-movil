@@ -17,9 +17,12 @@ import {
   cerrarAsistencia,
   marcarAsistenciaManual,
   obtenerAsistentes,
+  obtenerCodigoAsistencia,
   registrarAsistencia,
+  type DatosAsistenciaManual,
 } from '@/api/asistencia';
 import { claves } from '@/api/claves';
+import { usaApi } from '@/api/cliente';
 import { useSesion } from '@/store/sesion';
 
 /**
@@ -45,12 +48,24 @@ export function useAbrirAsistencia() {
   });
 }
 
+export function useCodigoAsistencia(sesionId: string, { permitirMock = false } = {}) {
+  return useQuery({
+    queryKey: [...claves.asistenciaSesion(sesionId), 'qr'],
+    queryFn: () => obtenerCodigoAsistencia(sesionId),
+    enabled: (permitirMock || usaApi('asistencia')) && sesionId !== '',
+  });
+}
+
 export function useMarcarAsistenciaManual() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ sesionId, usuarioId }: { sesionId: string; usuarioId: string }) =>
-      marcarAsistenciaManual(sesionId, usuarioId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: claves.asistenciasTodas }),
+    mutationFn: ({ sesionId, ...datos }: { sesionId: string } & DatosAsistenciaManual) =>
+      marcarAsistenciaManual(sesionId, datos),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: claves.asistenciasTodas });
+      queryClient.invalidateQueries({ queryKey: claves.estadisticasTodas });
+      queryClient.invalidateQueries({ queryKey: claves.notificaciones });
+    },
   });
 }
 
@@ -68,7 +83,8 @@ export function useRegistrarAsistenciaQr() {
       return registrarAsistencia(codigo, usuario);
     },
     onSuccess: (asistencia) => {
-      queryClient.setQueryData(claves.asistenciaSesion(asistencia.sesionId), asistencia);
+      if (!usaApi('asistencia'))
+        queryClient.setQueryData(claves.asistenciaSesion(asistencia.sesionId), asistencia);
       queryClient.invalidateQueries({ queryKey: claves.asistenciasTodas });
       // El registro de uso (HU-25 y HU-26).
       queryClient.invalidateQueries({ queryKey: claves.estadisticasTodas });

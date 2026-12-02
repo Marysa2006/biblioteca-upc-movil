@@ -20,6 +20,7 @@ import { Portal, SegmentedButtons, Snackbar } from 'react-native-paper';
 import { TarjetaJornada } from '@/components/asesorias/TarjetaJornada';
 import { TarjetaTema } from '@/components/asesorias/TarjetaTema';
 import { SinPermiso } from '@/components/personal/SinPermiso';
+import { DialogoMotivoAccion } from '@/components/reservas/DialogoMotivo';
 import {
   BotonFlotante,
   EncabezadoApilado,
@@ -28,11 +29,12 @@ import {
   EstadoVacio,
   Pantalla,
 } from '@/components/ui';
-import { useGuardarTema, useJornadas, useTemas } from '@/hooks/useAsesorias';
+import { useEliminarTema, useGuardarTema, useJornadas, useTemas } from '@/hooks/useAsesorias';
 import { useRol } from '@/hooks/useRol';
-import { useUsuarios } from '@/hooks/useUsuarios';
+import { useFacilitadores } from '@/hooks/useUsuarios';
 import { espacio } from '@/theme';
 import type { Jornada, TemaAsesoria } from '@/types';
+import { mensajeErrorGuardar } from '@/utils/errores';
 
 type Seccion = 'jornadas' | 'temas';
 
@@ -65,11 +67,15 @@ function GestionAsesorias() {
   // Al volver de un formulario, la pantalla sigue montada y conserva la sección elegida.
   const [seccion, setSeccion] = useState<Seccion>(MOSTRAR_JORNADAS ? 'jornadas' : 'temas');
   const [aviso, setAviso] = useState<string | null>(null);
+  const [porEliminar, setPorEliminar] = useState<TemaAsesoria | null>(null);
+  const eliminar = useEliminarTema();
 
   const temas = useTemas();
   const jornadas = useJornadas();
-  const usuarios = useUsuarios();
-  const recargando = temas.isRefetching || jornadas.isRefetching || usuarios.isRefetching;
+  const { tienePermiso } = useRol();
+  const consultarFacilitadores = seccion === 'jornadas' && tienePermiso('roles');
+  const usuarios = useFacilitadores(consultarFacilitadores);
+  const recargando = temas.isRefetching || jornadas.isRefetching || (consultarFacilitadores && usuarios.isRefetching);
 
   // El Snackbar ya trae accessibilityLiveRegion (Android); en iOS el aviso se anuncia aquí.
   useEffect(() => {
@@ -81,16 +87,16 @@ function GestionAsesorias() {
   const recargar = () => {
     temas.refetch();
     jornadas.refetch();
-    usuarios.refetch();
+    if (consultarFacilitadores) usuarios.refetch();
   };
 
   let contenido;
-  if (temas.isPending || jornadas.isPending || usuarios.isPending) {
+  if (temas.isPending || jornadas.isPending || (consultarFacilitadores && usuarios.isPending)) {
     contenido = <EstadoCarga mensaje="Cargando asesorías…" />;
-  } else if (temas.isError || jornadas.isError || usuarios.isError) {
+  } else if (temas.isError || jornadas.isError || (consultarFacilitadores && usuarios.isError)) {
     contenido = <EstadoError mensaje="No pudimos cargar los temas y las jornadas." onReintentar={recargar} />;
   } else if (seccion === 'jornadas') {
-    const nombreUsuario = new Map(usuarios.data.map((u) => [u.id, u.nombre]));
+    const nombreUsuario = new Map((consultarFacilitadores ? usuarios.data ?? [] : []).map((u) => [u.id, u.nombre]));
     contenido = (
       <SeccionJornadas
         jornadas={jornadas.data}
@@ -99,7 +105,17 @@ function GestionAsesorias() {
       />
     );
   } else {
-    contenido = <SeccionTemas temas={temas.data} jornadas={jornadas.data} onAviso={setAviso} />;
+    contenido = (
+      <SeccionTemas
+        temas={temas.data}
+        jornadas={jornadas.data}
+        onAviso={setAviso}
+        onEliminar={(tema) => {
+          eliminar.reset();
+          setPorEliminar(tema);
+        }}
+      />
+    );
   }
 
   return (
@@ -141,6 +157,34 @@ function GestionAsesorias() {
         />
       ) : null}
       {contenido}
+
+      <DialogoMotivoAccion
+        accion={
+          porEliminar
+            ? {
+                id: porEliminar.id,
+                titulo: 'Eliminar tema',
+                boton: 'Eliminar tema',
+                detalle: `Se eliminará ${porEliminar.nombre}. No se puede deshacer.`,
+              }
+            : null
+        }
+        guardando={eliminar.isPending}
+        mensajeError={eliminar.error ? mensajeErrorGuardar(eliminar.error) : null}
+        onConfirmar={(motivo) => {
+          if (!porEliminar) return;
+          eliminar.mutate(
+            { id: porEliminar.id, motivo },
+            {
+              onSuccess: () => {
+                setPorEliminar(null);
+                setAviso(`${porEliminar.nombre} se eliminó.`);
+              },
+            },
+          );
+        }}
+        onCerrar={() => setPorEliminar(null)}
+      />
 
       <Portal>
         <Snackbar visible={aviso != null} onDismiss={() => setAviso(null)} duration={DURACION_AVISO_MS}>
@@ -194,9 +238,10 @@ type PropsTemas = {
   temas: TemaAsesoria[];
   jornadas: Jornada[];
   onAviso: (mensaje: string) => void;
+  onEliminar: (tema: TemaAsesoria) => void;
 };
 
-function SeccionTemas({ temas, jornadas, onAviso }: PropsTemas) {
+function SeccionTemas({ temas, jornadas, onAviso, onEliminar }: PropsTemas) {
   const guardar = useGuardarTema();
 
   const alternar = (tema: TemaAsesoria) => {
@@ -232,6 +277,7 @@ function SeccionTemas({ temas, jornadas, onAviso }: PropsTemas) {
             cambiando={guardar.isPending && guardar.variables?.id === tema.id}
             onEditar={() => router.push({ pathname: '/administracion/tema', params: { id: tema.id } })}
             onCambiarEstado={() => alternar(tema)}
+            onEliminar={() => onEliminar(tema)}
           />
         ))
       )}

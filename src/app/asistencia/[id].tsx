@@ -13,9 +13,11 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { Button, Icon, Text } from 'react-native-paper';
+import { usaApi } from '@/api/cliente';
 
 import { DialogoCerrarAsistencia } from '@/components/asistencia/DialogoCerrarAsistencia';
 import { ListaAsistentes } from '@/components/asistencia/ListaAsistentes';
+import { RegistroManualAsistencia } from '@/components/asistencia/RegistroManualAsistencia';
 import { QrAsistencia } from '@/components/asistencia/QrAsistencia';
 import { SinPermiso } from '@/components/personal/SinPermiso';
 import {
@@ -30,8 +32,8 @@ import { useAgenda } from '@/hooks/useAsesorias';
 import {
   useAbrirAsistencia,
   useAsistencia,
+  useCodigoAsistencia,
   useCerrarAsistencia,
-  useMarcarAsistenciaManual,
 } from '@/hooks/useAsistencia';
 import { useRol } from '@/hooks/useRol';
 import { colores, espacio, fuentes, radio } from '@/theme';
@@ -42,6 +44,7 @@ import {
   puedeTomarAsistencia,
 } from '@/utils/asistencia';
 import { fechaCompleta } from '@/utils/calendario';
+import { textoHorario } from '@/utils/fechas';
 import { mensajeErrorGuardar } from '@/utils/errores';
 
 type Parametros = { id: string; desde: string; hasta: string };
@@ -53,14 +56,97 @@ const CADA_MEDIO_MINUTO = 30_000;
 
 export default function TomarAsistencia() {
   const { tienePermiso } = useRol();
+  const { id, tipo, mostrarQr } = useLocalSearchParams<{
+    id: string;
+    tipo?: string;
+    mostrarQr?: string;
+  }>();
+  const conApi = usaApi('asistencia');
+  const permiso = tipo === 'capacitacion' ? 'formacion' : 'asesorias';
 
   return (
     <>
-      <EncabezadoApilado titulo="Detalle de la cita" />
-      <Pantalla titulo={TITULO} conEncabezado>
-        {tienePermiso('asesorias') ? <Asistencia /> : <SinPermiso />}
+      <EncabezadoApilado titulo={TITULO} />
+      <Pantalla titulo={TITULO} conEncabezado conTeclado>
+        {tienePermiso(permiso) ? (
+          conApi && id ? (
+            <ControlAsistenciaBackend sesionId={id} />
+          ) : mostrarQr === '1' && id ? (
+            <MostrarQrDePrueba sesionId={id} />
+          ) : (
+            <Asistencia />
+          )
+        ) : (
+          <SinPermiso />
+        )}
       </Pantalla>
     </>
+  );
+}
+
+function MostrarQrDePrueba({ sesionId }: { sesionId: string }) {
+  const qr = useCodigoAsistencia(sesionId, { permitirMock: true });
+  const [ahora, setAhora] = useState(() => new Date());
+  useEffect(() => {
+    const intervalo = setInterval(() => setAhora(new Date()), CADA_MEDIO_MINUTO);
+    return () => clearInterval(intervalo);
+  }, []);
+  if (qr.isPending) return <EstadoCarga mensaje="Cargando el QR…" />;
+  if (qr.isError) {
+    return (
+      <EstadoError mensaje={mensajeErrorGuardar(qr.error)} onReintentar={() => qr.refetch()} />
+    );
+  }
+  if (!qr.data) return <EstadoVacio mensaje="El QR de esta sesión no está disponible." />;
+  return (
+    <View style={estilos.contenido}>
+      <QrAsistencia codigo={qr.data} minutosRestantes={minutosParaVencer(qr.data.vence, ahora)} />
+      <RegistroManualAsistencia
+        sesionId={sesionId}
+        antesDeIniciar={qr.data.desde != null && ahora.getTime() < Date.parse(qr.data.desde)}
+      />
+    </View>
+  );
+}
+
+function ControlAsistenciaBackend({ sesionId }: { sesionId: string }) {
+  const asistencia = useAsistencia(sesionId, { actualizar: true });
+  const qr = useCodigoAsistencia(sesionId);
+  const [ahora, setAhora] = useState(Date.now);
+  useEffect(() => {
+    const intervalo = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(intervalo);
+  }, []);
+  const desde = qr.data?.desde ? Date.parse(qr.data.desde) : undefined;
+  const hasta = qr.data ? Date.parse(qr.data.vence) : undefined;
+  const vigente = desde != null && hasta != null && ahora >= desde && ahora < hasta;
+  return (
+    <View style={estilos.contenido}>
+      {qr.isPending ? <EstadoCarga mensaje="Cargando el QR…" /> : null}
+      {qr.isError ? (
+        <EstadoError mensaje={mensajeErrorGuardar(qr.error)} onReintentar={() => qr.refetch()} />
+      ) : null}
+      {vigente && qr.data && hasta != null ? (
+        <QrAsistencia codigo={qr.data} minutosRestantes={Math.ceil((hasta - ahora) / 60_000)} />
+      ) : null}
+      {desde != null && ahora < desde ? (
+        <Text>El QR estará disponible al iniciar la sesión.</Text>
+      ) : null}
+      {hasta != null && ahora >= hasta ? (
+        <Text>El QR venció. Todavía puedes registrar asistentes a mano.</Text>
+      ) : null}
+      {asistencia.isPending ? <EstadoCarga mensaje="Cargando los asistentes…" /> : null}
+      {asistencia.isError ? (
+        <EstadoError
+          mensaje={mensajeErrorGuardar(asistencia.error)}
+          onReintentar={() => asistencia.refetch()}
+        />
+      ) : null}
+      {asistencia.data ? (
+        <ListaAsistentes registros={asistencia.data.registros} total={asistencia.data.total} />
+      ) : null}
+      <RegistroManualAsistencia sesionId={sesionId} antesDeIniciar={desde != null && ahora < desde} />
+    </View>
   );
 }
 
@@ -92,7 +178,6 @@ function ControlAsistencia({ cita }: { cita: Cita }) {
   const cerrar = useCerrarAsistencia();
   const asistencia = useAsistencia(cita.id, { actualizar: !cerrar.isSuccess });
   const abrir = useAbrirAsistencia();
-  const marcar = useMarcarAsistenciaManual();
   const [confirmarCierre, setConfirmarCierre] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ahora, setAhora] = useState(() => new Date());
@@ -123,19 +208,9 @@ function ControlAsistencia({ cita }: { cita: Cita }) {
   // la consulta se actualiza.
   const cerrada = asistencia.data.cerrada || cerrar.isSuccess;
   const abierta = codigo != null && !cerrada;
-  const yaRegistrada = registros.some((registro) => registro.usuarioId === cita.solicitanteId);
-
   const abrirAsistencia = () => {
     setAviso(null);
     abrir.mutate(cita.id);
-  };
-
-  const marcarAMano = () => {
-    setAviso(null);
-    marcar.mutate(
-      { sesionId: cita.id, usuarioId: cita.solicitanteId },
-      { onSuccess: () => setAviso(`Marcamos la asistencia de ${cita.solicitante} a mano.`) },
-    );
   };
 
   const cerrarAsistencia = () => {
@@ -149,7 +224,7 @@ function ControlAsistencia({ cita }: { cita: Cita }) {
     });
   };
 
-  const errorAccion = abrir.error ?? marcar.error;
+  const errorAccion = abrir.error;
 
   return (
     <View style={estilos.contenido}>
@@ -158,7 +233,7 @@ function ControlAsistencia({ cita }: { cita: Cita }) {
           {cita.tema}
         </Text>
         <Text variant="bodyMedium" style={estilos.texto}>
-          {`${fechaCompleta(cita.fecha)} · ${cita.horaInicio} a ${cita.horaFin}`}
+          {`${fechaCompleta(cita.fecha)} · ${textoHorario(cita.horaInicio, cita.horaFin, ' a ')}`}
         </Text>
         <Text variant="bodySmall" style={estilos.secundario}>
           {`Pidió la cita: ${cita.solicitante}`}
@@ -210,20 +285,7 @@ function ControlAsistencia({ cita }: { cita: Cita }) {
 
       <ListaAsistentes registros={registros} total={total} />
 
-      {abierta && !yaRegistrada ? (
-        <Button
-          mode="outlined"
-          icon="hand-back-right-outline"
-          onPress={marcarAMano}
-          loading={marcar.isPending}
-          disabled={marcar.isPending}
-          contentStyle={estilos.contenidoBoton}
-          accessibilityRole="button"
-          accessibilityLabel={`Marcar a mano la asistencia de ${cita.solicitante}, si no pudo escanear`}
-        >
-          {`Marcar a ${cita.solicitante}`}
-        </Button>
-      ) : null}
+      {abierta ? <RegistroManualAsistencia sesionId={cita.id} /> : null}
 
       {abierta ? (
         <Button

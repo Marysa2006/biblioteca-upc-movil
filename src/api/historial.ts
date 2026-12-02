@@ -8,12 +8,17 @@
 import type { EstadoPrestamo, EstadoSolicitud, EventoSolicitud, TipoSolicitud } from '@/types';
 import { ahoraFechaHora } from '@/utils/tablets';
 
-import { peticion, simularRed, USAR_MOCKS } from './cliente';
+import {
+  historialDesdeBackend,
+  type CambioBackend,
+  type TipoBackend,
+} from './backend/solicitudes';
+import { peticion, simularRed, usaApi } from './cliente';
 import { HISTORIAL_SOLICITUDES } from './mocks/historial';
 
 /** Un evento guardado con la solicitud a la que pertenece; al devolverlo se quitan esas claves. */
 export type EventoGuardado = EventoSolicitud & {
-  tipo: TipoSolicitud;
+  tipo: TipoSolicitud | 'bloqueo' | 'espacio';
   solicitudId: string;
 };
 
@@ -45,7 +50,7 @@ function aEvento({ id, fecha, estado, autor, nota }: EventoGuardado): EventoSoli
  * cambiar el estado, solo con mocks. `fecha` por defecto es ahora ('AAAA-MM-DD HH:MM').
  */
 export function registrarEvento(
-  tipo: TipoSolicitud,
+  tipo: EventoGuardado['tipo'],
   solicitudId: string,
   estado: EstadoSolicitud,
   autor: string,
@@ -66,16 +71,24 @@ export function registrarEvento(
 }
 
 /** Historial de una solicitud, del evento más antiguo al más reciente; sin eventos, []. */
-export function obtenerHistorialSolicitud(
+export async function obtenerHistorialSolicitud(
   tipo: TipoSolicitud,
   id: string,
 ): Promise<EventoSolicitud[]> {
-  if (USAR_MOCKS) {
-    // sort es estable: dos eventos del mismo minuto quedan en el orden en que se registraron.
-    const lista = eventos
-      .filter((evento) => evento.tipo === tipo && evento.solicitudId === id)
-      .sort((a, b) => a.fecha.localeCompare(b.fecha));
-    return simularRed(lista.map(aEvento));
+  if (usaApi('solicitudes')) {
+    // El id es el de la solicitud: el detalle de «Mis solicitudes» trae su historial.
+    const detalle = await peticion<{ id: number; service: TipoBackend; history: CambioBackend[] }>(
+      `/me/requests/${encodeURIComponent(id)}/`,
+    );
+    return historialDesdeBackend(detalle.id, detalle.service, detalle.history);
   }
-  return peticion<EventoSolicitud[]>(`/solicitudes/${tipo}/${id}/historial/`);
+  // sort es estable: dos eventos del mismo minuto quedan en el orden en que se registraron.
+  return simularRed(historialDePrueba(tipo, id));
+}
+
+export function historialDePrueba(tipo: TipoSolicitud, id: string): EventoSolicitud[] {
+  return eventos
+    .filter((evento) => evento.tipo === tipo && evento.solicitudId === id)
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .map(aEvento);
 }

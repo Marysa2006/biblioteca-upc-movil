@@ -20,7 +20,7 @@ import type {
 import { LARGO_MAXIMO_ASIGNATURA, LARGO_MAXIMO_NOVEDADES } from '@/utils/capacitaciones';
 import { esFechaValida, esHoraValida, hoyISO } from '@/utils/fechas';
 import { aHora, aMinutos } from '@/utils/franjas';
-import { motivoNoDisponible } from '@/utils/parametros';
+import { horariosDeFecha, motivoNoDisponible } from '@/utils/parametros';
 import { inicioReserva } from '@/utils/recordatorios';
 import {
   aDatosSolicitante,
@@ -139,19 +139,14 @@ export function motivoDiaNoElegibleCita(
   if (fecha < hoyISO()) return 'Ya pasó';
   const motivo = motivoNoDisponible(fecha, parametros);
   if (motivo) return `No disponible: ${motivo}`;
-  const horario = horarioDelDia(fecha, parametros);
+  const horario = horariosDeFecha(fecha, parametros).at(-1);
   if (horario) {
-    const ultimaHora = aHora(aMinutos(horario.cierra) - parametros.duracionAsesoriaMinutos);
+    const ultimaHora = aHora(aMinutos(horario.cierra) - (parametros.duracionAsesoriaMinutos ?? 0));
     if (!cumpleAnticipacionCita(fecha, ultimaHora, parametros, ahora)) {
       return `Faltan menos de ${parametros.horasMinimasSolicitud} h`;
     }
   }
   return null;
-}
-
-function horarioDelDia(fecha: string, parametros: Parametros) {
-  const dia = new Date(`${fecha}T00:00:00`).getDay();
-  return parametros.horarios.find((horario) => horario.dia === dia);
 }
 
 function cumpleAnticipacionCita(
@@ -172,11 +167,18 @@ export function horasInicioCita(
   fecha: string,
   parametros: Parametros,
 ): { desde: string; hasta: string } | null {
-  const horario = horarioDelDia(fecha, parametros);
-  if (!horario) return null;
-  const hasta = aMinutos(horario.cierra) - parametros.duracionAsesoriaMinutos;
-  if (hasta < aMinutos(horario.abre)) return null;
-  return { desde: horario.abre, hasta: aHora(hasta) };
+  const rangos = horariosDeFecha(fecha, parametros).filter(
+    ({ abre, cierra }) =>
+      aMinutos(cierra) - aMinutos(abre) >= (parametros.duracionAsesoriaMinutos ?? 0),
+  );
+  const primero = rangos[0];
+  const ultimo = rangos.at(-1);
+  return primero && ultimo
+    ? {
+        desde: primero.abre,
+        hasta: aHora(aMinutos(ultimo.cierra) - (parametros.duracionAsesoriaMinutos ?? 0)),
+      }
+    : null;
 }
 
 /**
@@ -196,10 +198,20 @@ export function problemaFechaHoraCita(
   const horas = horasInicioCita(fecha, parametros);
   if (!horas) return { campo: 'fecha', mensaje: 'Ese día la biblioteca no atiende.' };
   if (!esHoraValida(hora)) return { campo: 'hora', mensaje: 'Elige la hora.' };
-  if (hora < horas.desde || hora > horas.hasta) {
+  if (
+    !horariosDeFecha(fecha, parametros).some(
+      (h) =>
+        hora >= h.abre &&
+        hora < h.cierra &&
+        aMinutos(hora) + (parametros.duracionAsesoriaMinutos ?? 0) <= aMinutos(h.cierra),
+    )
+  ) {
     return {
       campo: 'hora',
-      mensaje: `Elige una hora entre las ${horas.desde} y las ${horas.hasta}: la asesoría dura ${parametros.duracionAsesoriaMinutos} minutos.`,
+      mensaje:
+        parametros.duracionAsesoriaMinutos == null
+          ? 'Elige una hora dentro del horario de atención.'
+          : `Elige una hora dentro de una franja de atención: la asesoría dura ${parametros.duracionAsesoriaMinutos} minutos.`,
     };
   }
   if (!cumpleAnticipacionCita(fecha, hora, parametros, ahora)) {
@@ -260,7 +272,9 @@ export function esquemaSolicitudCita(parametros: Parametros) {
       const maximo = parametros.maximoPersonasAsesoria;
       if (!/^\d+$/.test(datos.personas) || personas < 1) {
         error(['personas'], 'Indica cuántas personas asisten: al menos una.');
-      } else if (personas > maximo) {
+      } else if (personas > 32767) {
+        error(['personas'], 'Indica una cantidad válida de personas.');
+      } else if (maximo != null && personas > maximo) {
         error(['personas'], mensajeMaximoPersonas(maximo));
       } else {
         for (let i = 0; i < personas - 1; i += 1) {

@@ -3,13 +3,13 @@
  * gestión (HU-12).
  * Lista, crea y edita líneas y cambia su estado; avisa si una línea tiene solicitudes activas
  * antes de desactivarla (CA3). La comunidad solicita una capacitación sobre una línea activa.
- * Las rutas son provisionales: confírmenlas con el equipo de Backend.
  */
 import type {
   DatosSolicitante,
   EstadoSolicitud,
   LineaFormacion,
   ModalidadCapacitacion,
+  SolicitanteCapacitacion,
   SolicitudCapacitacion,
   Usuario,
 } from '@/types';
@@ -34,13 +34,29 @@ import { aDatosSolicitante, problemaSolicitante, valoresSolicitante } from '@/ut
 import { ahoraFechaHora } from '@/utils/tablets';
 import { aNombrePropio, normalizarTexto } from '@/utils/texto';
 
-import { ErrorApi, peticion, simularRed, USAR_MOCKS } from './cliente';
+import { puedeCancelarSolicitud } from '@/utils/cancelacionSolicitud';
+import { useSesion } from '@/store/sesion';
+import { describirRoles, tienePermiso } from '@/utils/roles';
+
+import {
+  capacitacionDesdeBackend,
+  capacitacionGestionDesdeBackend,
+  capacitacionHaciaBackend,
+  lineaDesdeBackend,
+  lineaHaciaBackend,
+  type CapacitacionBackend,
+  type CapacitacionGestionBackend,
+  type ResponsableBackend,
+  type LineaBackend,
+} from './backend/capacitaciones';
+import { ErrorApi, peticion, peticionTodas, simularRed, usaApi } from './cliente';
 import { datosDeSolicitante, registrarUso } from './estadisticas';
-import { registrarEvento } from './historial';
+import { historialDePrueba, registrarEvento } from './historial';
+import { historialDesdeBackend } from './backend/solicitudes';
 import { crearNotificacion } from './notificaciones';
 import { LINEAS_FORMACION, SOLICITUDES_CAPACITACION } from './mocks/capacitaciones';
 import { USUARIOS_DIRECTORIO } from './mocks/usuarios';
-import { obtenerParametros } from './parametros';
+import { obtenerParametros, obtenerPlazoCancelacion } from './parametros';
 
 /** Copia de una solicitud para no exponer el almacén mutable. */
 function copiarSolicitud(solicitud: SolicitudCapacitacion): SolicitudCapacitacion {
@@ -97,12 +113,53 @@ function errorDeLinea(datos: DatosLinea): ErrorApi | null {
   return null;
 }
 
+// ── Con la API (módulo `capacitaciones` de `usaApi()`) ────────────────────────────────────
+
+const RUTA_LINEAS_GESTION = '/trainings/lines/manage/';
+
+/** Quien pide, como lo guarda la solicitud: el usuario de la sesión. */
+function solicitanteDeSesion(): SolicitanteCapacitacion {
+  const usuario = useSesion.getState().usuario;
+  return {
+    id: usuario?.id ?? '',
+    nombre: usuario?.nombre ?? '',
+    tipo: usuario?.tipo ?? 'visitante',
+    ...(usuario?.programa ? { programa: usuario.programa } : {}),
+  };
+}
+
+/** Las líneas: todas para quien administra la formación; las activas para los demás. */
+async function lineasBackend(): Promise<LineaFormacion[]> {
+  if (tienePermiso(useSesion.getState().usuario, 'formacion')) {
+    try {
+      return await peticionTodas<LineaBackend, LineaFormacion>(
+        RUTA_LINEAS_GESTION,
+        lineaDesdeBackend,
+      );
+    } catch (error) {
+      if (!(error instanceof ErrorApi && (error.estado === 401 || error.estado === 403))) {
+        throw error;
+      }
+    }
+  }
+  return (await peticion<LineaBackend[]>('/trainings/lines/')).map(lineaDesdeBackend);
+}
+
+/** Crea (sin id) o edita una línea en el Backend. */
+async function guardarLineaBackend(datos: DatosLinea, id?: string): Promise<LineaFormacion> {
+  const ruta = id ? `${RUTA_LINEAS_GESTION}${encodeURIComponent(id)}/` : RUTA_LINEAS_GESTION;
+  return lineaDesdeBackend(
+    await peticion<LineaBackend>(ruta, {
+      method: id ? 'PATCH' : 'POST',
+      body: JSON.stringify(lineaHaciaBackend(datos)),
+    }),
+  );
+}
+
 /** Todas las líneas, también las inactivas, para la administración (HU-09). */
 export function obtenerLineas(): Promise<LineaFormacion[]> {
-  if (USAR_MOCKS) {
-    return simularRed(lineas.map((linea) => ({ ...linea })));
-  }
-  return peticion<LineaFormacion[]>('/capacitaciones/lineas/');
+  if (usaApi('capacitaciones')) return lineasBackend();
+  return simularRed(lineas.map((linea) => ({ ...linea })));
 }
 
 /** Las líneas activas, para el formulario de solicitud de HU-10 (CA1). */
@@ -112,66 +169,60 @@ export async function lineasActivas(): Promise<LineaFormacion[]> {
 }
 
 export function crearLinea(datos: DatosLinea): Promise<LineaFormacion> {
-  if (USAR_MOCKS) {
-    const error = errorDeLinea(datos);
-    if (error) {
-      return Promise.reject(error);
-    }
-    const nueva: LineaFormacion = {
-      nombre: datos.nombre.trim(),
-      descripcion: datos.descripcion.trim(),
-      activa: datos.activa,
-      id: `lin-${Date.now()}`,
-    };
-    lineas = [...lineas, nueva];
-    return simularRed({ ...nueva });
+  if (usaApi('capacitaciones')) return guardarLineaBackend(datos);
+  const error = errorDeLinea(datos);
+  if (error) {
+    return Promise.reject(error);
   }
-  return peticion<LineaFormacion>('/capacitaciones/lineas/', {
-    method: 'POST',
-    body: JSON.stringify(datos),
-  });
+  const nueva: LineaFormacion = {
+    nombre: datos.nombre.trim(),
+    descripcion: datos.descripcion.trim(),
+    activa: datos.activa,
+    id: `lin-${Date.now()}`,
+  };
+  lineas = [...lineas, nueva];
+  return simularRed({ ...nueva });
 }
 
 export function editarLinea(id: string, datos: DatosLinea): Promise<LineaFormacion> {
-  if (USAR_MOCKS) {
-    if (!lineas.some((linea) => linea.id === id)) {
-      return Promise.reject(new ErrorApi(404, 'La línea de formación no existe.'));
-    }
-    const error = errorDeLinea({ ...datos, id });
-    if (error) {
-      return Promise.reject(error);
-    }
-    const actualizada: LineaFormacion = {
-      id,
-      nombre: datos.nombre.trim(),
-      descripcion: datos.descripcion.trim(),
-      activa: datos.activa,
-    };
-    lineas = lineas.map((linea) => (linea.id === id ? actualizada : linea));
-    return simularRed({ ...actualizada });
+  if (usaApi('capacitaciones')) return guardarLineaBackend(datos, id);
+  if (!lineas.some((linea) => linea.id === id)) {
+    return Promise.reject(new ErrorApi(404, 'La línea de formación no existe.'));
   }
-  return peticion<LineaFormacion>(`/capacitaciones/lineas/${id}/`, {
-    method: 'PUT',
-    body: JSON.stringify(datos),
-  });
+  const error = errorDeLinea({ ...datos, id });
+  if (error) {
+    return Promise.reject(error);
+  }
+  const actualizada: LineaFormacion = {
+    id,
+    nombre: datos.nombre.trim(),
+    descripcion: datos.descripcion.trim(),
+    activa: datos.activa,
+  };
+  lineas = lineas.map((linea) => (linea.id === id ? actualizada : linea));
+  return simularRed({ ...actualizada });
 }
 
 /**
  * Cuántas solicitudes activas (pendientes, aprobadas o con nueva fecha) tiene la línea.
  * La pantalla lo consulta antes de desactivar para advertir (CA3).
  */
-export function solicitudesActivasDeLinea(lineaId: string): Promise<SolicitudCapacitacion[]> {
-  if (USAR_MOCKS) {
-    return simularRed(
-      solicitudes
-        .filter(
-          (solicitud) =>
-            solicitud.lineaId === lineaId && ESTADOS_ACTIVOS.includes(solicitud.estado),
-        )
-        .map(copiarSolicitud),
+export async function solicitudesActivasDeLinea(lineaId: string): Promise<SolicitudCapacitacion[]> {
+  if (usaApi('capacitaciones')) {
+    // La bandeja del personal, filtrada por la línea; los estados activos se filtran aquí.
+    const bandeja = await peticionTodas(
+      `/trainings/requests/manage/?line=${encodeURIComponent(lineaId)}`,
+      capacitacionGestionDesdeBackend,
     );
+    return bandeja.filter((solicitud) => ESTADOS_ACTIVOS.includes(solicitud.estado));
   }
-  return peticion<SolicitudCapacitacion[]>(`/capacitaciones/lineas/${lineaId}/solicitudes-activas/`);
+  return simularRed(
+    solicitudes
+      .filter(
+        (solicitud) => solicitud.lineaId === lineaId && ESTADOS_ACTIVOS.includes(solicitud.estado),
+      )
+      .map(copiarSolicitud),
+  );
 }
 
 /**
@@ -183,22 +234,26 @@ export async function cambiarEstadoLinea(
   id: string,
   activa: boolean,
 ): Promise<{ linea: LineaFormacion; solicitudesActivas: SolicitudCapacitacion[] }> {
-  if (USAR_MOCKS) {
-    if (!lineas.some((linea) => linea.id === id)) {
-      throw new ErrorApi(404, 'La línea de formación no existe.');
-    }
+  if (usaApi('capacitaciones')) {
     const solicitudesActivas = activa ? [] : await solicitudesActivasDeLinea(id);
-    lineas = lineas.map((linea) => (linea.id === id ? { ...linea, activa } : linea));
-    const actualizada = lineas.find((linea) => linea.id === id);
-    if (!actualizada) {
-      throw new ErrorApi(404, 'La línea de formación no existe.');
-    }
-    return simularRed({ linea: { ...actualizada }, solicitudesActivas });
+    const linea = lineaDesdeBackend(
+      await peticion<LineaBackend>(`${RUTA_LINEAS_GESTION}${encodeURIComponent(id)}/`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_active: activa }),
+      }),
+    );
+    return { linea, solicitudesActivas };
   }
-  return peticion<{ linea: LineaFormacion; solicitudesActivas: SolicitudCapacitacion[] }>(
-    `/capacitaciones/lineas/${id}/estado/`,
-    { method: 'PATCH', body: JSON.stringify({ activa }) },
-  );
+  if (!lineas.some((linea) => linea.id === id)) {
+    throw new ErrorApi(404, 'La línea de formación no existe.');
+  }
+  const solicitudesActivas = activa ? [] : await solicitudesActivasDeLinea(id);
+  lineas = lineas.map((linea) => (linea.id === id ? { ...linea, activa } : linea));
+  const actualizada = lineas.find((linea) => linea.id === id);
+  if (!actualizada) {
+    throw new ErrorApi(404, 'La línea de formación no existe.');
+  }
+  return simularRed({ linea: { ...actualizada }, solicitudesActivas });
 }
 
 // ── HU-10: solicitar capacitación ──────────────────────────────
@@ -350,12 +405,13 @@ export async function solicitarCapacitacion(
   usuario: Usuario,
   datos: FormularioCapacitacion,
 ): Promise<SolicitudCapacitacion> {
-  if (!USAR_MOCKS) {
-    // Ruta provisional: confirmar con Backend. El solicitante sale del token.
-    return peticion<SolicitudCapacitacion>('/capacitaciones/solicitudes/', {
+  if (usaApi('capacitaciones')) {
+    // El solicitante sale del token; el Backend valida la anticipación y el máximo de 25.
+    const creada = await peticion<CapacitacionBackend>('/trainings/requests/', {
       method: 'POST',
-      body: JSON.stringify(datos),
+      body: JSON.stringify(capacitacionHaciaBackend(datos)),
     });
+    return capacitacionDesdeBackend(creada, solicitanteDeSesion());
   }
 
   // El tipo de usuario sale de la sesión: decide qué datos académicos se exigen.
@@ -433,17 +489,22 @@ export async function solicitarCapacitacion(
 }
 
 /** Solicitudes de capacitación del usuario, la más reciente primero (HU-10 y HU-08). */
-export function obtenerMisCapacitaciones(usuarioId: string): Promise<SolicitudCapacitacion[]> {
-  if (USAR_MOCKS) {
-    // Al revés antes de ordenar: si dos tienen el mismo minuto, va primero la última creada.
-    const mias = solicitudes
-      .filter((solicitud) => solicitud.solicitante.id === usuarioId)
-      .reverse()
-      .sort((a, b) => b.creada.localeCompare(a.creada));
-    return simularRed(mias.map(copiarSolicitud));
+export async function obtenerMisCapacitaciones(
+  usuarioId: string,
+): Promise<SolicitudCapacitacion[]> {
+  if (usaApi('capacitaciones')) {
+    // El Backend ya las devuelve de la más reciente a la más antigua.
+    return peticionTodas<CapacitacionBackend, SolicitudCapacitacion>(
+      '/trainings/requests/',
+      (solicitud) => capacitacionDesdeBackend(solicitud, solicitanteDeSesion()),
+    );
   }
-  // Ruta provisional: confirmar con Backend. El usuario sale del token.
-  return peticion<SolicitudCapacitacion[]>('/capacitaciones/solicitudes/mias/');
+  // Al revés antes de ordenar: si dos tienen el mismo minuto, va primero la última creada.
+  const mias = solicitudes
+    .filter((solicitud) => solicitud.solicitante.id === usuarioId)
+    .reverse()
+    .sort((a, b) => b.creada.localeCompare(a.creada));
+  return simularRed(mias.map(copiarSolicitud));
 }
 
 // ── HU-12: gestionar las solicitudes de formación ──────────────────────────
@@ -524,42 +585,141 @@ function guardarSolicitud(
 export function obtenerSolicitudesCapacitacion(
   estado: EstadoSolicitud | 'todas' = 'todas',
 ): Promise<SolicitudCapacitacion[]> {
-  if (USAR_MOCKS) {
-    const lista = (estado === 'todas'
+  if (usaApi('capacitaciones')) {
+    return peticionTodas(RUTA_GESTION_CAPACITACIONES, capacitacionGestionDesdeBackend).then(
+      (lista) => (estado === 'todas' ? lista : lista.filter((s) => s.estado === estado)),
+    );
+  }
+  const lista = (
+    estado === 'todas'
       ? solicitudes
       : solicitudes.filter((solicitud) => solicitud.estado === estado)
-    )
-      .slice()
-      .sort((a, b) => b.creada.localeCompare(a.creada));
-    return simularRed(lista.map(copiarSolicitud));
+  )
+    .slice()
+    .sort((a, b) => b.creada.localeCompare(a.creada));
+  return simularRed(lista.map(copiarSolicitud));
+}
+
+const RUTA_GESTION_CAPACITACIONES = '/trainings/requests/manage/';
+
+export async function obtenerSolicitudCapacitacion(id: string) {
+  if (usaApi('capacitaciones')) {
+    const detalle = await peticion<CapacitacionGestionBackend>(
+      `${RUTA_GESTION_CAPACITACIONES}${encodeURIComponent(id)}/`,
+    );
+    return {
+      solicitud: capacitacionGestionDesdeBackend(detalle),
+      historial: historialDesdeBackend(detalle.id, 'TRAINING', detalle.history ?? []),
+    };
   }
-  const consulta = estado === 'todas' ? '' : `?estado=${estado}`;
-  return peticion<SolicitudCapacitacion[]>(`/capacitaciones/solicitudes/${consulta}`);
+  return {
+    solicitud: copiarSolicitud(buscarSolicitud(id)),
+    historial: historialDePrueba('capacitacion', id),
+  };
+}
+
+export async function obtenerResponsablesCapacitacion() {
+  if (usaApi('capacitaciones')) {
+    const personas = await peticion<ResponsableBackend[]>(
+      `${RUTA_GESTION_CAPACITACIONES}responsibles/`,
+    );
+    return personas.map((persona) => ({ id: persona.id, nombre: persona.name, roles: '' }));
+  }
+  return USUARIOS_DIRECTORIO.filter((persona) => tienePermiso(persona, 'formacion')).map(
+    (persona) => ({ id: persona.id, nombre: persona.nombre, roles: describirRoles(persona) }),
+  );
+}
+
+async function modificarCapacitacion(id: string, accion: string, cuerpo: object) {
+  return capacitacionGestionDesdeBackend(
+    await peticion<CapacitacionGestionBackend>(
+      `${RUTA_GESTION_CAPACITACIONES}${encodeURIComponent(id)}/${accion}/`,
+      { method: 'POST', body: JSON.stringify(cuerpo) },
+    ),
+  );
+}
+
+export async function cancelarMiCapacitacion(
+  id: string,
+  motivo: string,
+  usuario: Usuario,
+): Promise<void> {
+  const reason = motivo.trim();
+  if (!reason) throw new ErrorApi(400, 'Indica el motivo de la cancelación.');
+  if (usaApi('capacitaciones')) {
+    await peticion('/trainings/requests/' + encodeURIComponent(id) + '/cancel/', {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+    return;
+  }
+  const plazo = await obtenerPlazoCancelacion(false);
+  const capacitacion = buscarSolicitud(id);
+  if (capacitacion.solicitante.id !== usuario.id)
+    throw new ErrorApi(404, 'No encontramos tu capacitación.');
+  if (
+    !puedeCancelarSolicitud(
+      'capacitacion',
+      capacitacion.estado,
+      capacitacion.fecha,
+      capacitacion.hora,
+      plazo,
+    )
+  ) {
+    throw new ErrorApi(400, 'Esta capacitación ya no se puede cancelar.');
+  }
+  guardarSolicitud(
+    { ...capacitacion, estado: 'cancelada', motivo: reason },
+    'Capacitación cancelada',
+    reason,
+  );
+  registrarEvento('capacitacion', id, 'cancelada', usuario.nombre, reason);
+  await simularRed(null);
+}
+
+export async function cancelarCapacitacionPersonal(id: string, motivo: string) {
+  const reason = motivo.trim();
+  if (!reason) throw new ErrorApi(400, 'Indica el motivo de la cancelación.');
+  if (usaApi('capacitaciones')) return modificarCapacitacion(id, 'cancel', { reason });
+  const solicitud = buscarSolicitud(id);
+  if (!ESTADOS_GESTIONABLES.includes(solicitud.estado) && solicitud.estado !== 'aprobada') {
+    throw new ErrorApi(400, 'Esta capacitación ya no se puede cancelar.');
+  }
+  registrarEvento(
+    'capacitacion',
+    id,
+    'cancelada',
+    useSesion.getState().usuario?.nombre ?? AUTOR_PERSONAL,
+    reason,
+  );
+  return simularRed(
+    guardarSolicitud(
+      { ...solicitud, estado: 'cancelada', motivo: reason },
+      'Capacitación cancelada',
+      reason,
+    ),
+  );
 }
 
 /** Aprueba una solicitud pendiente (CA1). */
 export async function aprobarCapacitacion(id: string): Promise<SolicitudCapacitacion> {
-  if (USAR_MOCKS) {
-    const solicitud = buscarSolicitud(id);
-    if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
-      throw new ErrorApi(400, 'Esta solicitud ya no se puede aprobar.');
-    }
-    const actualizada: SolicitudCapacitacion = {
-      ...solicitud,
-      estado: 'aprobada',
-      motivo: undefined,
-    };
-    const guardada = guardarSolicitud(
-      actualizada,
-      'Capacitación aprobada',
-      `Tu solicitud de ${solicitud.linea} para el ${solicitud.fecha} a las ${solicitud.hora} fue aprobada.`,
-    );
-    registrarEvento('capacitacion', id, 'aprobada', AUTOR_PERSONAL);
-    return simularRed(guardada);
+  if (usaApi('capacitaciones')) return modificarCapacitacion(id, 'approve', {});
+  const solicitud = buscarSolicitud(id);
+  if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
+    throw new ErrorApi(400, 'Esta solicitud ya no se puede aprobar.');
   }
-  return peticion<SolicitudCapacitacion>(`/capacitaciones/solicitudes/${id}/aprobar/`, {
-    method: 'POST',
-  });
+  const actualizada: SolicitudCapacitacion = {
+    ...solicitud,
+    estado: 'aprobada',
+    motivo: undefined,
+  };
+  const guardada = guardarSolicitud(
+    actualizada,
+    'Capacitación aprobada',
+    `Tu solicitud de ${solicitud.linea} para el ${solicitud.fecha} a las ${solicitud.hora} fue aprobada.`,
+  );
+  registrarEvento('capacitacion', id, 'aprobada', AUTOR_PERSONAL);
+  return simularRed(guardada);
 }
 
 /** Rechaza una solicitud; el motivo es obligatorio (CA2). */
@@ -567,31 +727,27 @@ export async function rechazarCapacitacion(
   id: string,
   motivo: string,
 ): Promise<SolicitudCapacitacion> {
-  if (USAR_MOCKS) {
-    const solicitud = buscarSolicitud(id);
-    if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
-      throw new ErrorApi(400, 'Esta solicitud ya no se puede rechazar.');
-    }
-    const texto = motivo?.trim() ?? '';
-    if (!texto) {
-      throw new ErrorApi(400, 'Escribe el motivo del rechazo.');
-    }
-    if (texto.length > LARGO_MAXIMO_TEXTO) {
-      throw new ErrorApi(400, `El motivo no puede pasar de ${LARGO_MAXIMO_TEXTO} caracteres.`);
-    }
-    const actualizada: SolicitudCapacitacion = { ...solicitud, estado: 'rechazada', motivo: texto };
-    const guardada = guardarSolicitud(
-      actualizada,
-      'Capacitación rechazada',
-      `Tu solicitud de ${solicitud.linea} fue rechazada: ${texto}`,
-    );
-    registrarEvento('capacitacion', id, 'rechazada', AUTOR_PERSONAL, texto);
-    return simularRed(guardada);
+  if (usaApi('capacitaciones'))
+    return modificarCapacitacion(id, 'reject', { reason: motivo.trim() });
+  const solicitud = buscarSolicitud(id);
+  if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
+    throw new ErrorApi(400, 'Esta solicitud ya no se puede rechazar.');
   }
-  return peticion<SolicitudCapacitacion>(`/capacitaciones/solicitudes/${id}/rechazar/`, {
-    method: 'POST',
-    body: JSON.stringify({ motivo }),
-  });
+  const texto = motivo?.trim() ?? '';
+  if (!texto) {
+    throw new ErrorApi(400, 'Escribe el motivo del rechazo.');
+  }
+  if (texto.length > LARGO_MAXIMO_TEXTO) {
+    throw new ErrorApi(400, `El motivo no puede pasar de ${LARGO_MAXIMO_TEXTO} caracteres.`);
+  }
+  const actualizada: SolicitudCapacitacion = { ...solicitud, estado: 'rechazada', motivo: texto };
+  const guardada = guardarSolicitud(
+    actualizada,
+    'Capacitación rechazada',
+    `Tu solicitud de ${solicitud.linea} fue rechazada: ${texto}`,
+  );
+  registrarEvento('capacitacion', id, 'rechazada', AUTOR_PERSONAL, texto);
+  return simularRed(guardada);
 }
 
 /**
@@ -603,54 +759,51 @@ export async function proponerFechaCapacitacion(
   fecha: string,
   hora: string,
 ): Promise<SolicitudCapacitacion> {
-  if (USAR_MOCKS) {
-    const solicitud = buscarSolicitud(id);
-    if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
-      throw new ErrorApi(400, 'Esta solicitud ya no se puede reprogramar.');
-    }
-    if (!esFechaValida(fecha) || !esHoraValida(hora)) {
-      throw new ErrorApi(400, 'Elige una fecha y una hora válidas.');
-    }
-    const parametros = await obtenerParametros();
-    if (!esDiaHabil(fecha, parametros)) {
-      throw new ErrorApi(400, `Esa fecha no es hábil: ${motivoNoDisponible(fecha, parametros)}.`);
-    }
-    // Mismas reglas que HU-10: ni fechas pasadas ni sin la anticipación mínima.
-    const inicio = new Date(`${fecha}T${hora}:00`);
-    if (fecha < hoyISO()) {
-      throw new ErrorApi(400, 'Esa fecha ya pasó. Elige una futura.');
-    }
-    if (inicio.getTime() < Date.now() + parametros.horasMinimasSolicitud * 60 * 60 * 1000) {
-      throw new ErrorApi(
-        400,
-        `La nueva fecha necesita al menos ${parametros.horasMinimasSolicitud} horas de anticipación.`,
-      );
-    }
-    const actualizada: SolicitudCapacitacion = {
-      ...solicitud,
-      estado: 'nueva_fecha',
-      fechaPropuesta: fecha,
-      horaPropuesta: hora,
-      motivo: undefined,
-    };
-    const guardada = guardarSolicitud(
-      actualizada,
-      'Nueva fecha para tu capacitación',
-      `Proponemos el ${fecha} a las ${hora} para tu capacitación de ${solicitud.linea}. Acepta o rechaza la fecha en Mis solicitudes.`,
-    );
-    registrarEvento(
-      'capacitacion',
-      id,
-      'nueva_fecha',
-      AUTOR_PERSONAL,
-      `Nueva fecha: ${fecha} a las ${hora}.`,
-    );
-    return simularRed(guardada);
+  if (usaApi('capacitaciones')) {
+    return modificarCapacitacion(id, 'propose-date', { proposed_date: fecha, proposed_time: hora });
   }
-  return peticion<SolicitudCapacitacion>(`/capacitaciones/solicitudes/${id}/nueva-fecha/`, {
-    method: 'POST',
-    body: JSON.stringify({ fecha, hora }),
-  });
+  const solicitud = buscarSolicitud(id);
+  if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
+    throw new ErrorApi(400, 'Esta solicitud ya no se puede reprogramar.');
+  }
+  if (!esFechaValida(fecha) || !esHoraValida(hora)) {
+    throw new ErrorApi(400, 'Elige una fecha y una hora válidas.');
+  }
+  const parametros = await obtenerParametros();
+  if (!esDiaHabil(fecha, parametros)) {
+    throw new ErrorApi(400, `Esa fecha no es hábil: ${motivoNoDisponible(fecha, parametros)}.`);
+  }
+  // Mismas reglas que HU-10: ni fechas pasadas ni sin la anticipación mínima.
+  const inicio = new Date(`${fecha}T${hora}:00`);
+  if (fecha < hoyISO()) {
+    throw new ErrorApi(400, 'Esa fecha ya pasó. Elige una futura.');
+  }
+  if (inicio.getTime() < Date.now() + parametros.horasMinimasSolicitud * 60 * 60 * 1000) {
+    throw new ErrorApi(
+      400,
+      `La nueva fecha necesita al menos ${parametros.horasMinimasSolicitud} horas de anticipación.`,
+    );
+  }
+  const actualizada: SolicitudCapacitacion = {
+    ...solicitud,
+    estado: 'nueva_fecha',
+    fechaPropuesta: fecha,
+    horaPropuesta: hora,
+    motivo: undefined,
+  };
+  const guardada = guardarSolicitud(
+    actualizada,
+    'Nueva fecha para tu capacitación',
+    `Proponemos el ${fecha} a las ${hora} para tu capacitación de ${solicitud.linea}. Acepta o rechaza la fecha en Mis solicitudes.`,
+  );
+  registrarEvento(
+    'capacitacion',
+    id,
+    'nueva_fecha',
+    AUTOR_PERSONAL,
+    `Nueva fecha: ${fecha} a las ${hora}.`,
+  );
+  return simularRed(guardada);
 }
 
 /** Asigna el responsable que atenderá la capacitación (CA3, primer paso para cerrarla). */
@@ -658,80 +811,95 @@ export async function asignarResponsable(
   id: string,
   usuarioId: string,
 ): Promise<SolicitudCapacitacion> {
-  if (USAR_MOCKS) {
-    const solicitud = buscarSolicitud(id);
-    if (solicitud.estado !== 'aprobada') {
-      throw new ErrorApi(400, 'Solo se asigna responsable a una solicitud aprobada.');
-    }
-    const persona = USUARIOS_DIRECTORIO.find((usuario) => usuario.id === usuarioId);
-    if (!persona) {
-      throw new ErrorApi(404, 'La persona responsable no existe.');
-    }
-    const actualizada: SolicitudCapacitacion = {
-      ...solicitud,
-      responsableId: persona.id,
-      responsable: persona.nombre,
-    };
-    solicitudes = solicitudes.map((actual) => (actual.id === id ? actualizada : actual));
-    registrarEvento('capacitacion', id, 'aprobada', AUTOR_PERSONAL, `Responsable: ${persona.nombre}.`);
-    // La persona asignada se entera en su campana (HU-12 UI). No es un cambio de estado: no
-    // toca el registro de uso. Si se reasigna a la misma persona, no se le avisa otra vez.
-    if (solicitud.responsableId !== persona.id) {
-      crearNotificacion({
-        usuarioId: persona.id,
-        solicitudId: id,
-        titulo: 'Te asignaron una capacitación',
-        mensaje: `Atenderás la capacitación de ${solicitud.linea} para ${solicitud.solicitante.nombre} (${solicitud.grupo}), el ${solicitud.fecha} a las ${solicitud.hora}. Está en Gestión → Solicitudes → Capacitaciones.`,
-      });
-    }
-    return simularRed({ ...actualizada });
+  if (usaApi('capacitaciones'))
+    return modificarCapacitacion(id, 'assign', { responsible: usuarioId });
+  const solicitud = buscarSolicitud(id);
+  if (solicitud.estado !== 'aprobada') {
+    throw new ErrorApi(400, 'Solo se asigna responsable a una solicitud aprobada.');
   }
-  return peticion<SolicitudCapacitacion>(`/capacitaciones/solicitudes/${id}/responsable/`, {
-    method: 'PATCH',
-    body: JSON.stringify({ usuarioId }),
-  });
+  const persona = USUARIOS_DIRECTORIO.find((usuario) => usuario.id === usuarioId);
+  if (!persona) {
+    throw new ErrorApi(404, 'La persona responsable no existe.');
+  }
+  const actualizada: SolicitudCapacitacion = {
+    ...solicitud,
+    responsableId: persona.id,
+    responsable: persona.nombre,
+  };
+  solicitudes = solicitudes.map((actual) => (actual.id === id ? actualizada : actual));
+  registrarEvento(
+    'capacitacion',
+    id,
+    'aprobada',
+    AUTOR_PERSONAL,
+    `Responsable: ${persona.nombre}.`,
+  );
+  // La persona asignada se entera en su campana (HU-12 UI). No es un cambio de estado: no
+  // toca el registro de uso. Si se reasigna a la misma persona, no se le avisa otra vez.
+  if (solicitud.responsableId !== persona.id) {
+    crearNotificacion({
+      usuarioId: persona.id,
+      solicitudId: id,
+      titulo: 'Te asignaron una capacitación',
+      mensaje: `Atenderás la capacitación de ${solicitud.linea} para ${solicitud.solicitante.nombre} (${solicitud.grupo}), el ${solicitud.fecha} a las ${solicitud.hora}. Está en Gestión → Solicitudes → Capacitaciones.`,
+    });
+  }
+  return simularRed({ ...actualizada });
 }
 
 /** Cierra la solicitud con el resultado (CA3): exige responsable y resultado. */
 export async function cerrarCapacitacion(
   id: string,
   resultado: string,
+  participantesReales?: number,
 ): Promise<SolicitudCapacitacion> {
-  if (USAR_MOCKS) {
-    const solicitud = buscarSolicitud(id);
-    if (solicitud.estado !== 'aprobada') {
-      throw new ErrorApi(400, 'Solo se cierra una solicitud aprobada.');
+  if (usaApi('capacitaciones')) {
+    if (
+      participantesReales == null ||
+      !Number.isInteger(participantesReales) ||
+      participantesReales < 0 ||
+      participantesReales > 32767
+    ) {
+      throw new ErrorApi(400, 'Indica el número de asistentes reales.');
     }
-    if (!solicitud.responsableId) {
-      throw new ErrorApi(400, 'Asigna un responsable antes de cerrar la solicitud.');
-    }
-    const texto = resultado?.trim() ?? '';
-    if (!texto) {
-      throw new ErrorApi(400, 'Escribe el resultado de la capacitación.');
-    }
-    if (texto.length > LARGO_MAXIMO_TEXTO) {
-      throw new ErrorApi(400, `El resultado no puede pasar de ${LARGO_MAXIMO_TEXTO} caracteres.`);
-    }
-    const actualizada: SolicitudCapacitacion = { ...solicitud, estado: 'realizada', resultado: texto };
-    const guardada = guardarSolicitud(
-      actualizada,
-      'Capacitación realizada',
-      `Tu capacitación de ${solicitud.linea} quedó cerrada. Resultado: ${texto}`,
-    );
-    registrarEvento('capacitacion', id, 'realizada', AUTOR_PERSONAL, texto);
-    // #254: invita a calificar. Solo se cierra una aprobada, así que no se repite.
-    crearNotificacion({
-      usuarioId: solicitud.solicitante.id,
-      solicitudId: id,
-      titulo: '¿Cómo te pareció tu capacitación?',
-      mensaje: MENSAJE_INVITACION_CALIFICAR,
+    return modificarCapacitacion(id, 'close', {
+      result: resultado.trim(),
+      actual_participants: participantesReales,
     });
-    return simularRed(guardada);
   }
-  return peticion<SolicitudCapacitacion>(`/capacitaciones/solicitudes/${id}/cerrar/`, {
-    method: 'POST',
-    body: JSON.stringify({ resultado }),
+  const solicitud = buscarSolicitud(id);
+  if (solicitud.estado !== 'aprobada') {
+    throw new ErrorApi(400, 'Solo se cierra una solicitud aprobada.');
+  }
+  if (!solicitud.responsableId) {
+    throw new ErrorApi(400, 'Asigna un responsable antes de cerrar la solicitud.');
+  }
+  const texto = resultado?.trim() ?? '';
+  if (!texto) {
+    throw new ErrorApi(400, 'Escribe el resultado de la capacitación.');
+  }
+  if (texto.length > LARGO_MAXIMO_TEXTO) {
+    throw new ErrorApi(400, `El resultado no puede pasar de ${LARGO_MAXIMO_TEXTO} caracteres.`);
+  }
+  const actualizada: SolicitudCapacitacion = {
+    ...solicitud,
+    estado: 'realizada',
+    resultado: texto,
+  };
+  const guardada = guardarSolicitud(
+    actualizada,
+    'Capacitación finalizada',
+    `Tu capacitación de ${solicitud.linea} quedó cerrada. Resultado: ${texto}`,
+  );
+  registrarEvento('capacitacion', id, 'realizada', AUTOR_PERSONAL, texto);
+  // #254: invita a calificar. Solo se cierra una aprobada, así que no se repite.
+  crearNotificacion({
+    usuarioId: solicitud.solicitante.id,
+    solicitudId: id,
+    titulo: '¿Cómo te pareció tu capacitación?',
+    mensaje: MENSAJE_INVITACION_CALIFICAR,
   });
+  return simularRed(guardada);
 }
 
 /**
@@ -742,42 +910,47 @@ export async function responderNuevaFecha(
   id: string,
   acepta: boolean,
 ): Promise<SolicitudCapacitacion> {
-  if (USAR_MOCKS) {
-    const solicitud = buscarSolicitud(id);
-    if (solicitud.estado !== 'nueva_fecha') {
-      throw new ErrorApi(400, 'Esta solicitud no tiene una nueva fecha por responder.');
-    }
-    const estado: EstadoSolicitud = acepta ? 'aprobada' : 'cancelada';
-    const actualizada: SolicitudCapacitacion = {
-      ...solicitud,
-      estado,
-      // Al aceptar, la fecha propuesta pasa a ser la de la cita.
-      ...(acepta
-        ? { fecha: solicitud.fechaPropuesta ?? solicitud.fecha, hora: solicitud.horaPropuesta ?? solicitud.hora }
-        : { motivo: 'No aceptó la nueva fecha propuesta.' }),
-      fechaPropuesta: undefined,
-      horaPropuesta: undefined,
-    };
-    const guardada = guardarSolicitud(
-      actualizada,
-      acepta ? 'Nueva fecha aceptada' : 'Capacitación cancelada',
-      acepta
-        ? `Tu capacitación de ${solicitud.linea} quedó para el ${actualizada.fecha} a las ${actualizada.hora}.`
-        : `Cancelaste la capacitación de ${solicitud.linea} al no aceptar la nueva fecha.`,
+  if (usaApi('capacitaciones')) {
+    const accion = acepta ? 'accept-date' : 'decline-date';
+    const respondida = await peticion<CapacitacionBackend>(
+      `/trainings/requests/${encodeURIComponent(id)}/${accion}/`,
+      { method: 'POST', body: JSON.stringify({}) },
     );
-    registrarEvento(
-      'capacitacion',
-      id,
-      estado,
-      solicitud.solicitante.nombre,
-      acepta ? 'Aceptó la nueva fecha.' : 'No aceptó la nueva fecha.',
-    );
-    return simularRed(guardada);
+    return capacitacionDesdeBackend(respondida, solicitanteDeSesion());
   }
-  return peticion<SolicitudCapacitacion>(
-    `/capacitaciones/solicitudes/${id}/responder-fecha/`,
-    { method: 'POST', body: JSON.stringify({ acepta }) },
+  const solicitud = buscarSolicitud(id);
+  if (solicitud.estado !== 'nueva_fecha') {
+    throw new ErrorApi(400, 'Esta solicitud no tiene una nueva fecha por responder.');
+  }
+  const estado: EstadoSolicitud = acepta ? 'aprobada' : 'cancelada';
+  const actualizada: SolicitudCapacitacion = {
+    ...solicitud,
+    estado,
+    // Al aceptar, la fecha propuesta pasa a ser la de la cita.
+    ...(acepta
+      ? {
+          fecha: solicitud.fechaPropuesta ?? solicitud.fecha,
+          hora: solicitud.horaPropuesta ?? solicitud.hora,
+        }
+      : { motivo: 'No aceptó la nueva fecha propuesta.' }),
+    fechaPropuesta: undefined,
+    horaPropuesta: undefined,
+  };
+  const guardada = guardarSolicitud(
+    actualizada,
+    acepta ? 'Nueva fecha aceptada' : 'Capacitación cancelada',
+    acepta
+      ? `Tu capacitación de ${solicitud.linea} quedó para el ${actualizada.fecha} a las ${actualizada.hora}.`
+      : `Cancelaste la capacitación de ${solicitud.linea} al no aceptar la nueva fecha.`,
   );
+  registrarEvento(
+    'capacitacion',
+    id,
+    estado,
+    solicitud.solicitante.nombre,
+    acepta ? 'Aceptó la nueva fecha.' : 'No aceptó la nueva fecha.',
+  );
+  return simularRed(guardada);
 }
 
 // ── Versión 1.1: calificación del servicio (#254) ─────────────────────────
@@ -793,12 +966,16 @@ export async function calificarCapacitacion(
   id: string,
   datos: DatosCalificacion,
 ): Promise<SolicitudCapacitacion> {
-  if (!USAR_MOCKS) {
-    // Ruta provisional: confirmar con Backend. Quien califica sale del token.
-    return peticion<SolicitudCapacitacion>(`/solicitudes/capacitacion/${id}/calificacion/`, {
-      method: 'POST',
-      body: JSON.stringify(datos),
-    });
+  if (usaApi('capacitaciones')) {
+    // Una vez y cuando ya terminó (409 si no); quien califica sale del token.
+    const calificada = await peticion<CapacitacionBackend>(
+      `/trainings/requests/${encodeURIComponent(id)}/rate/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ quality_rating: datos.puntaje, comment: datos.comentario ?? '' }),
+      },
+    );
+    return capacitacionDesdeBackend(calificada, solicitanteDeSesion());
   }
 
   const solicitud = buscarSolicitud(id);
@@ -806,7 +983,7 @@ export async function calificarCapacitacion(
     throw new ErrorApi(403, 'Solo quien pidió la capacitación puede calificarla.');
   }
   if (solicitud.estado !== 'realizada') {
-    throw new ErrorApi(400, 'Solo puedes calificar una capacitación realizada.');
+    throw new ErrorApi(400, 'Solo puedes calificar una capacitación finalizada.');
   }
   if (solicitud.calificacion) {
     throw new ErrorApi(400, 'Ya calificaste esta capacitación.');

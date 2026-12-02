@@ -3,10 +3,21 @@
  * Las pantallas no importan de src/api: se lee el código del error (ErrorApi.estado) sin la clase.
  */
 
-/** El mensaje de la API si es de validación (400) o "no existe" (404); si no, uno general. */
+/** Mensaje para un error al guardar, según el estado de la respuesta. */
 export function mensajeErrorGuardar(error: Error): string {
-  if ('estado' in error && (error.estado === 400 || error.estado === 404)) {
-    return error.message;
+  if ('estado' in error && typeof error.estado === 'number') {
+    const { estado, message } = error;
+    if (estado === 0 || estado === 400 || estado === 404 || estado === 409) return message;
+    if (estado === 403) {
+      // El cliente genera este texto cuando el servidor no entrega un detalle.
+      return message.trim() && !message.startsWith('La API respondió 403 en ')
+        ? message
+        : 'No tienes permiso para hacer este cambio.';
+    }
+    if (estado === 413) {
+      return 'El archivo es demasiado grande para el servidor. Prueba con una foto más liviana.';
+    }
+    if (estado >= 500) return 'La biblioteca tuvo un problema al guardar. Inténtalo más tarde.';
   }
   return 'No pudimos guardar los cambios. Revisa tu conexión e inténtalo de nuevo.';
 }
