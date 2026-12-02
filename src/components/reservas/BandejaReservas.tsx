@@ -27,6 +27,7 @@ import { useDecidirReserva, useReservas } from '@/hooks/useReservas';
 import { colores, coloresEstado, espacio } from '@/theme';
 import type { EstadoSolicitud, Reserva } from '@/types';
 import { mensajeErrorGuardar } from '@/utils/errores';
+import type { CategoriaMotivo } from '@/utils/motivos';
 import { avisoDecision, buscarReservas, ORDEN_ESTADOS, type AccionReserva } from '@/utils/reservas';
 
 import { DialogoMotivo, type SolicitudMotivo } from './DialogoMotivo';
@@ -41,6 +42,7 @@ type Filtro = EstadoSolicitud | 'todas';
 /** Lo que acompaña a una decisión: el motivo (CA2) y, en otra fecha, el nuevo horario. */
 type DatosDecision = {
   motivo?: string;
+  categoria?: CategoriaMotivo;
   cambios?: { fecha: string; horaInicio: string; horaFin: string };
 };
 
@@ -195,9 +197,12 @@ export function BandejaReservas() {
 
       <DialogoMotivo
         solicitud={motivo}
+        listaMotivo={motivo?.accion === 'rechazar' ? 'rechazo' : 'cancelacion'}
         guardando={guardando}
         mensajeError={errorDialogo}
-        onConfirmar={(texto) => motivo && decidir(motivo.reserva, motivo.accion, { motivo: texto })}
+        onConfirmar={(texto, categoria) =>
+          motivo && decidir(motivo.reserva, motivo.accion, { motivo: texto, categoria })
+        }
         onCerrar={cerrarDialogos}
       />
       <DialogoOtraFecha

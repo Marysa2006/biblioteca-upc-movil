@@ -23,6 +23,7 @@ import {
 } from '@/api/reservas';
 import { useSesion } from '@/store/sesion';
 import type { EstadoSolicitud } from '@/types';
+import type { CategoriaMotivo } from '@/utils/motivos';
 
 /** Para que la pantalla (María, #55) tipe el formulario sin importar de src/api. */
 export type { AlternativaReserva, FormularioReserva };
@@ -39,13 +40,14 @@ type DatosDecision = {
   decision: DecisionReserva;
   motivo?: string;
   cambios?: CambiosReserva;
+  categoria?: CategoriaMotivo;
 };
 
 export function useDecidirReserva() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, decision, motivo, cambios }: DatosDecision) =>
-      decidirReserva(id, decision, motivo, cambios),
+    mutationFn: ({ id, decision, motivo, cambios, categoria }: DatosDecision) =>
+      decidirReserva(id, decision, motivo, cambios, categoria),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: claves.reservas });
       queryClient.invalidateQueries({ queryKey: claves.notificaciones });

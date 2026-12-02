@@ -47,7 +47,12 @@ import { colores, espacio, fuentes, radio } from '@/theme';
 import type { Prestamo } from '@/types';
 import { mensajeErrorGuardar } from '@/utils/errores';
 import { fechaLegible, hoyISO } from '@/utils/fechas';
-import { duracionLegible, fechaHoraLegible, franjaDelPrestamo, NOMBRE_CONDICION } from '@/utils/prestamos';
+import {
+  duracionLegible,
+  fechaHoraLegible,
+  franjaDelPrestamo,
+  NOMBRE_CONDICION,
+} from '@/utils/prestamos';
 import { tabletsParaEntregar } from '@/utils/tablets';
 
 export default function RegistroPrestamo() {
@@ -112,7 +117,8 @@ function Registro({
     return <EstadoVacio mensaje="Préstamo cancelado. Se notificó a la persona." />;
   }
 
-  if (prestamos.isPending || tablets.isPending) return <EstadoCarga mensaje="Cargando el préstamo…" />;
+  if (prestamos.isPending || tablets.isPending)
+    return <EstadoCarga mensaje="Cargando el préstamo…" />;
   if (prestamos.isError || tablets.isError) {
     return (
       <EstadoError
@@ -127,26 +133,38 @@ function Registro({
 
   const prestamo = prestamos.data.find((p) => p.id === id);
   if (!prestamo) return <EstadoVacio pose="buscando" mensaje="Este préstamo ya no existe." />;
-  const accionCancelar = prestamo.estado === 'reservado' && modo === 'entrega' ? (
-    <>
-      <Button mode="outlined" disabled={mutacion.isPending || cancelar.isPending} onPress={() => {
-        cancelar.reset();
-        setPreguntarCancelacion(true);
-      }}>
-        Cancelar préstamo
-      </Button>
-      <DialogoMotivoAccion
-        accion={preguntarCancelacion ? {
-          id, titulo: 'Cancelar préstamo', boton: 'Cancelar préstamo',
-          detalle: `${prestamo.solicitante} · ${franjaDelPrestamo(prestamo)}`,
-        } : null}
-        guardando={cancelar.isPending}
-        mensajeError={cancelar.error ? mensajeErrorGuardar(cancelar.error) : null}
-        onConfirmar={(motivo) => cancelar.mutate({ id, motivo })}
-        onCerrar={() => setPreguntarCancelacion(false)}
-      />
-    </>
-  ) : null;
+  const accionCancelar =
+    prestamo.estado === 'reservado' && modo === 'entrega' ? (
+      <>
+        <Button
+          mode="outlined"
+          disabled={mutacion.isPending || cancelar.isPending}
+          onPress={() => {
+            cancelar.reset();
+            setPreguntarCancelacion(true);
+          }}
+        >
+          Cancelar préstamo
+        </Button>
+        <DialogoMotivoAccion
+          listaMotivo="cancelacionTablet"
+          accion={
+            preguntarCancelacion
+              ? {
+                  id,
+                  titulo: 'Cancelar préstamo',
+                  boton: 'Cancelar préstamo',
+                  detalle: `${prestamo.solicitante} · ${franjaDelPrestamo(prestamo)}`,
+                }
+              : null
+          }
+          guardando={cancelar.isPending}
+          mensajeError={cancelar.error ? mensajeErrorGuardar(cancelar.error) : null}
+          onConfirmar={(motivo, categoria) => cancelar.mutate({ id, motivo, categoria })}
+          onCerrar={() => setPreguntarCancelacion(false)}
+        />
+      </>
+    ) : null;
   // En la devolución, la tablet que se entregó; en la entrega, la que se elija (#310).
   const paraEntregar =
     modo === 'entrega' ? tabletsParaEntregar(tablets.data, prestamos.data, prestamo) : [];
@@ -177,7 +195,9 @@ function Registro({
   if (modo === 'entrega' && prestamo.fecha > hoyISO()) {
     return (
       <View style={estilos.contenedor}>
-        <AvisoError mensaje={`Este préstamo es para el ${fechaLegible(prestamo.fecha)}: la tablet se entrega ese día.`} />
+        <AvisoError
+          mensaje={`Este préstamo es para el ${fechaLegible(prestamo.fecha)}: la tablet se entrega ese día.`}
+        />
         {accionCancelar}
       </View>
     );
@@ -219,7 +239,9 @@ function Registro({
   return (
     <View style={estilos.contenedor}>
       {modo === 'entrega' && prestamo.fecha < hoyISO() ? (
-        <AvisoError mensaje={`Ojo: este préstamo era para el ${fechaLegible(prestamo.fecha)}. Confirma con la persona antes de entregar.`} />
+        <AvisoError
+          mensaje={`Ojo: este préstamo era para el ${fechaLegible(prestamo.fecha)}. Confirma con la persona antes de entregar.`}
+        />
       ) : null}
       {modo === 'entrega' ? (
         <SelectorTabletEntrega
@@ -261,15 +283,25 @@ function Resultado({ prestamo, modo }: { prestamo: Prestamo; modo: Modo }) {
   const registro = modo === 'entrega' ? prestamo.entrega : prestamo.devolucion;
   const lineas: string[] = [];
   if (registro) {
-    lineas.push(`${modo === 'entrega' ? 'Entregada' : 'Recibida'} el ${fechaHoraLegible(registro.fechaHora)}, en estado ${NOMBRE_CONDICION[registro.condicion].toLowerCase()}.`);
-    lineas.push(registro.accesorios.length > 0 ? `Accesorios: ${registro.accesorios.join(', ')}.` : 'Sin accesorios.');
+    lineas.push(
+      `${modo === 'entrega' ? 'Entregada' : 'Recibida'} el ${fechaHoraLegible(registro.fechaHora)}, en estado ${NOMBRE_CONDICION[registro.condicion].toLowerCase()}.`,
+    );
+    lineas.push(
+      registro.accesorios.length > 0
+        ? `Accesorios: ${registro.accesorios.join(', ')}.`
+        : 'Sin accesorios.',
+    );
   }
   if (modo === 'entrega') {
     lineas.push(`Debe devolverla antes de las ${prestamo.horaLimite}.`);
   } else {
     lineas.push('El préstamo quedó cerrado.');
-    if (prestamo.devolucion?.tardia) lineas.push(`Quedó constancia del retraso: ${duracionLegible(prestamo.devolucion.retrasoMinutos ?? 0)}.`);
-    if (prestamo.devolucion?.novedades) lineas.push(`Novedad registrada: ${prestamo.devolucion.novedades}`);
+    if (prestamo.devolucion?.tardia)
+      lineas.push(
+        `Quedó constancia del retraso: ${duracionLegible(prestamo.devolucion.retrasoMinutos ?? 0)}.`,
+      );
+    if (prestamo.devolucion?.novedades)
+      lineas.push(`Novedad registrada: ${prestamo.devolucion.novedades}`);
     if (prestamo.devolucion?.condicion === 'danado') lineas.push('La tablet pasó a mantenimiento.');
   }
 
@@ -278,7 +310,10 @@ function Resultado({ prestamo, modo }: { prestamo: Prestamo; modo: Modo }) {
     vistaConstancia = <EstadoCarga mensaje="Cargando la constancia…" />;
   } else if (constancia.isError) {
     vistaConstancia = (
-      <EstadoError mensaje="No pudimos cargar la constancia." onReintentar={() => constancia.refetch()} />
+      <EstadoError
+        mensaje="No pudimos cargar la constancia."
+        onReintentar={() => constancia.refetch()}
+      />
     );
   } else {
     vistaConstancia = (
@@ -295,7 +330,9 @@ function Resultado({ prestamo, modo }: { prestamo: Prestamo; modo: Modo }) {
         <View style={estilos.fila}>
           <Icon source="check-circle-outline" size={24} color={colores.primarioOscuro} />
           <Text variant="titleMedium" style={estilos.tituloExito}>
-            {modo === 'entrega' ? `Entregada a ${prestamo.solicitante}` : `Devolución de ${prestamo.solicitante}`}
+            {modo === 'entrega'
+              ? `Entregada a ${prestamo.solicitante}`
+              : `Devolución de ${prestamo.solicitante}`}
           </Text>
         </View>
         {lineas.map((linea) => (
@@ -322,7 +359,12 @@ function Resultado({ prestamo, modo }: { prestamo: Prestamo; modo: Modo }) {
 
 const estilos = StyleSheet.create({
   contenedor: { gap: espacio.m },
-  exito: { gap: espacio.s, padding: espacio.m, borderRadius: radio.tarjeta, backgroundColor: colores.primarioSuave },
+  exito: {
+    gap: espacio.s,
+    padding: espacio.m,
+    borderRadius: radio.tarjeta,
+    backgroundColor: colores.primarioSuave,
+  },
   fila: { flexDirection: 'row', alignItems: 'center', gap: espacio.s },
   tituloExito: { flex: 1, color: colores.primarioOscuro, fontFamily: fuentes.negrita },
   texto: { color: colores.texto },

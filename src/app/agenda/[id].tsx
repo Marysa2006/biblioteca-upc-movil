@@ -50,6 +50,7 @@ import { puedeRegistrarResultado, type FormularioAprobacionCita } from '@/utils/
 import { fechaCompleta } from '@/utils/calendario';
 import { puedeTomarAsistencia } from '@/utils/asistencia';
 import { mensajeErrorGuardar } from '@/utils/errores';
+import type { CategoriaMotivo } from '@/utils/motivos';
 import { opcionesFacilitador } from '@/utils/roles';
 
 type Parametros = { id: string; desde: string; hasta: string };
@@ -95,9 +96,12 @@ function Detalle() {
 
   if (agenda.isPending) return <EstadoCarga mensaje="Cargando la cita…" />;
   if (agenda.isError) {
-    return <EstadoError mensaje="No pudimos cargar la cita." onReintentar={() => agenda.refetch()} />;
+    return (
+      <EstadoError mensaje="No pudimos cargar la cita." onReintentar={() => agenda.refetch()} />
+    );
   }
-  const cita = cancelar.data?.id === id ? cancelar.data : agenda.data.find((actual) => actual.id === id);
+  const cita =
+    cancelar.data?.id === id ? cancelar.data : agenda.data.find((actual) => actual.id === id);
   if (!cita) {
     return <EstadoVacio pose="buscando" mensaje="No encontramos esta cita en la agenda." />;
   }
@@ -126,14 +130,22 @@ function Detalle() {
   // Revisión de la 1.1: la administración también atiende asesorías (opcionesFacilitador).
   const facilitadores = equipo.data ? opcionesFacilitador(equipo.data) : undefined;
 
-  const confirmarAprobacion = ({ facilitadorId, fecha, hora, enlaceVirtual }: FormularioAprobacionCita) => {
+  const confirmarAprobacion = ({
+    facilitadorId,
+    fecha,
+    hora,
+    enlaceVirtual,
+  }: FormularioAprobacionCita) => {
     const enlace = enlaceVirtual.trim();
     aprobar.mutate(
       { id: cita.id, facilitadorId, fecha, hora, ...(enlace ? { enlaceVirtual: enlace } : {}) },
       {
         onSuccess: (aprobada) => {
           setPreguntarAprobacion(false);
-          const quien = facilitadorId === usuario?.id ? 'contigo' : `con ${aprobada.facilitador ?? 'el facilitador'}`;
+          const quien =
+            facilitadorId === usuario?.id
+              ? 'contigo'
+              : `con ${aprobada.facilitador ?? 'el facilitador'}`;
           setAviso(
             `Aprobaste la cita de ${cita.solicitante} para el ${fechaCompleta(aprobada.fecha).toLowerCase()}, ${aprobada.horaInicio}, ${quien}. Le avisamos.`,
           );
@@ -148,9 +160,9 @@ function Detalle() {
     setPreguntarRechazo(true);
   };
 
-  const confirmarRechazo = (motivo: string) => {
+  const confirmarRechazo = (motivo: string, categoria?: CategoriaMotivo) => {
     rechazar.mutate(
-      { id: cita.id, motivo },
+      { id: cita.id, motivo, categoria },
       {
         onSuccess: () => {
           setPreguntarRechazo(false);
@@ -181,14 +193,18 @@ function Detalle() {
 
       <DetalleCitaAgenda cita={cita} />
       {['pendiente', 'aprobada'].includes(cita.estado) &&
-        (esAdministrador || cita.facilitadorId === usuario?.id || cita.estado === 'pendiente') ? (
-          <Button mode="outlined" disabled={decidiendo || cancelar.isPending} onPress={() => {
+      (esAdministrador || cita.facilitadorId === usuario?.id || cita.estado === 'pendiente') ? (
+        <Button
+          mode="outlined"
+          disabled={decidiendo || cancelar.isPending}
+          onPress={() => {
             cancelar.reset();
             setPreguntarCancelacion(true);
-          }}>
-            Cancelar cita
-          </Button>
-        ) : null}
+          }}
+        >
+          Cancelar cita
+        </Button>
+      ) : null}
 
       {cita.estado === 'pendiente' ? (
         <View style={estilos.decision}>
@@ -247,7 +263,9 @@ function Detalle() {
       {puedeRegistrarResultado(cita) ? (
         <FormularioResultado
           guardando={registrarResultado.isPending}
-          mensajeError={registrarResultado.error ? mensajeErrorGuardar(registrarResultado.error) : null}
+          mensajeError={
+            registrarResultado.error ? mensajeErrorGuardar(registrarResultado.error) : null
+          }
           onGuardar={guardarResultado}
           onNoAsistio={abrirInasistencia}
         />
@@ -269,6 +287,7 @@ function Detalle() {
 
       <DialogoRechazarCita
         cita={preguntarRechazo ? cita : null}
+        listaMotivo="rechazo"
         guardando={rechazar.isPending}
         mensajeError={rechazar.error ? mensajeErrorGuardar(rechazar.error) : null}
         onConfirmar={confirmarRechazo}
@@ -277,12 +296,20 @@ function Detalle() {
       <DialogoRechazarCita
         accion="cancelar"
         cita={preguntarCancelacion ? cita : null}
+        listaMotivo="cancelacion"
         guardando={cancelar.isPending}
         mensajeError={cancelar.error ? mensajeErrorGuardar(cancelar.error) : null}
-        onConfirmar={(motivo) => cancelar.mutate({ id: cita.id, motivo }, { onSuccess: () => {
-          setPreguntarCancelacion(false);
-          setAviso('Cancelaste la cita. Le avisamos a la persona.');
-        } })}
+        onConfirmar={(motivo, categoria) =>
+          cancelar.mutate(
+            { id: cita.id, motivo, categoria },
+            {
+              onSuccess: () => {
+                setPreguntarCancelacion(false);
+                setAviso('Cancelaste la cita. Le avisamos a la persona.');
+              },
+            },
+          )
+        }
         onCerrar={() => setPreguntarCancelacion(false)}
       />
 
@@ -302,7 +329,11 @@ function Detalle() {
 const estilos = StyleSheet.create({
   contenido: { gap: espacio.m },
   // Sobre el fondo de color, el texto va en colores.texto (contraste AA).
-  aviso: { padding: espacio.m, borderRadius: radio.tarjeta, backgroundColor: colores.primarioSuave },
+  aviso: {
+    padding: espacio.m,
+    borderRadius: radio.tarjeta,
+    backgroundColor: colores.primarioSuave,
+  },
   textoAviso: { color: colores.texto },
   tomarAsistencia: { alignSelf: 'flex-start' },
   decision: {
@@ -316,6 +347,9 @@ const estilos = StyleSheet.create({
   textoDecision: { color: colores.texto },
   // Con letra grande, Rechazar pasa debajo de Aprobar en vez de cortarse.
   botonesDecision: { flexDirection: 'row', flexWrap: 'wrap', gap: espacio.s },
-  botonRechazar: { borderColor: coloresEstado.rechazada.texto, backgroundColor: colores.superficie },
+  botonRechazar: {
+    borderColor: coloresEstado.rechazada.texto,
+    backgroundColor: colores.superficie,
+  },
   contenidoBoton: { paddingVertical: espacio.xs },
 });
