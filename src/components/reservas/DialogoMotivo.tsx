@@ -8,10 +8,15 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, HelperText, Portal, Text, TextInput } from 'react-native-paper';
 
+import {
+  CampoCategoriaMotivo,
+  useCategoriaMotivo,
+} from '@/components/personal/CampoCategoriaMotivo';
 import { AvisoError } from '@/components/ui';
 import { colores, coloresEstado, espacio, fuentes } from '@/theme';
 import type { Reserva } from '@/types';
 import { fechaLegible } from '@/utils/fechas';
+import type { CategoriaMotivo, ListaMotivo } from '@/utils/motivos';
 import { esquemaMotivo, esquemaMotivoOpcional, type FormularioMotivo } from '@/utils/reservas';
 
 export type SolicitudMotivo = { reserva: Reserva; accion: 'rechazar' | 'cancelar' };
@@ -21,7 +26,8 @@ type Props = {
   solicitud: SolicitudMotivo | null;
   guardando: boolean;
   mensajeError: string | null;
-  onConfirmar: (motivo: string) => void;
+  listaMotivo?: ListaMotivo;
+  onConfirmar: (motivo: string, categoria?: CategoriaMotivo) => void;
   onCerrar: () => void;
 };
 
@@ -73,13 +79,22 @@ function Contenido({
   motivoOpcional,
   guardando,
   mensajeError,
+  listaMotivo,
   onConfirmar,
   onCerrar,
 }: PropsAccion & { accion: AccionMotivo }) {
+  const categoria = useCategoriaMotivo(listaMotivo);
   const { control, handleSubmit } = useForm<FormularioMotivo>({
     resolver: zodResolver(motivoOpcional ? esquemaMotivoOpcional : esquemaMotivo),
     defaultValues: { motivo: '' },
   });
+
+  const confirmar = () => {
+    const elegida = categoria.validar();
+    handleSubmit(({ motivo }) => {
+      if (elegida.valida) onConfirmar(motivo, elegida.categoria);
+    })();
+  };
 
   return (
     <>
@@ -88,6 +103,9 @@ function Contenido({
         <Text variant="bodyMedium" style={estilos.texto}>
           {accion.detalle}
         </Text>
+        {categoria.campo ? (
+          <CampoCategoriaMotivo {...categoria.campo} deshabilitado={guardando} />
+        ) : null}
         <Controller
           control={control}
           name="motivo"
@@ -128,7 +146,7 @@ function Contenido({
         </Button>
         <Button
           mode="contained"
-          onPress={() => handleSubmit(({ motivo }) => onConfirmar(motivo))()}
+          onPress={confirmar}
           loading={guardando}
           disabled={guardando || impedido}
           buttonColor={coloresEstado.rechazada.texto}

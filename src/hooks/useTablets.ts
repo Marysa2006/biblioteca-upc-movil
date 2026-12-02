@@ -38,6 +38,7 @@ import { useRol } from './useRol';
 import { useSesion } from '@/store/sesion';
 import { compartirConstanciaPdf } from '@/utils/exportarConstancia';
 import type { EstadoPrestamo, EstadoTablet } from '@/types';
+import type { CategoriaMotivo } from '@/utils/motivos';
 
 /** Para que la pantalla de HU-22 (María) tipe el formulario sin importar de src/api. */
 export type {
@@ -163,8 +164,15 @@ export function usePrestamos(estado: EstadoPrestamo | 'todas' = 'todas') {
 export function useCancelarPrestamoPersonal() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) =>
-      cancelarPrestamoPersonal(id, motivo),
+    mutationFn: ({
+      id,
+      motivo,
+      categoria,
+    }: {
+      id: string;
+      motivo: string;
+      categoria?: CategoriaMotivo;
+    }) => cancelarPrestamoPersonal(id, motivo, categoria),
     onSuccess: () => {
       for (const queryKey of [
         claves.prestamosTablet,

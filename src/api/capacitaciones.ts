@@ -57,6 +57,7 @@ import { crearNotificacion } from './notificaciones';
 import { LINEAS_FORMACION, SOLICITUDES_CAPACITACION } from './mocks/capacitaciones';
 import { USUARIOS_DIRECTORIO } from './mocks/usuarios';
 import { obtenerParametros, obtenerPlazoCancelacion } from './parametros';
+import { motivoParaHistorial, type CategoriaMotivo } from '@/utils/motivos';
 
 /** Copia de una solicitud para no exponer el almacén mutable. */
 function copiarSolicitud(solicitud: SolicitudCapacitacion): SolicitudCapacitacion {
@@ -677,10 +678,18 @@ export async function cancelarMiCapacitacion(
   await simularRed(null);
 }
 
-export async function cancelarCapacitacionPersonal(id: string, motivo: string) {
+export async function cancelarCapacitacionPersonal(
+  id: string,
+  motivo: string,
+  categoria?: CategoriaMotivo,
+) {
   const reason = motivo.trim();
   if (!reason) throw new ErrorApi(400, 'Indica el motivo de la cancelación.');
-  if (usaApi('capacitaciones')) return modificarCapacitacion(id, 'cancel', { reason });
+  if (usaApi('capacitaciones'))
+    return modificarCapacitacion(id, 'cancel', {
+      reason,
+      reason_category: categoria,
+    });
   const solicitud = buscarSolicitud(id);
   if (!ESTADOS_GESTIONABLES.includes(solicitud.estado) && solicitud.estado !== 'aprobada') {
     throw new ErrorApi(400, 'Esta capacitación ya no se puede cancelar.');
@@ -690,7 +699,7 @@ export async function cancelarCapacitacionPersonal(id: string, motivo: string) {
     id,
     'cancelada',
     useSesion.getState().usuario?.nombre ?? AUTOR_PERSONAL,
-    reason,
+    motivoParaHistorial(reason, categoria),
   );
   return simularRed(
     guardarSolicitud(
@@ -726,9 +735,13 @@ export async function aprobarCapacitacion(id: string): Promise<SolicitudCapacita
 export async function rechazarCapacitacion(
   id: string,
   motivo: string,
+  categoria?: CategoriaMotivo,
 ): Promise<SolicitudCapacitacion> {
   if (usaApi('capacitaciones'))
-    return modificarCapacitacion(id, 'reject', { reason: motivo.trim() });
+    return modificarCapacitacion(id, 'reject', {
+      reason: motivo.trim(),
+      reason_category: categoria,
+    });
   const solicitud = buscarSolicitud(id);
   if (!ESTADOS_GESTIONABLES.includes(solicitud.estado)) {
     throw new ErrorApi(400, 'Esta solicitud ya no se puede rechazar.');
@@ -746,7 +759,13 @@ export async function rechazarCapacitacion(
     'Capacitación rechazada',
     `Tu solicitud de ${solicitud.linea} fue rechazada: ${texto}`,
   );
-  registrarEvento('capacitacion', id, 'rechazada', AUTOR_PERSONAL, texto);
+  registrarEvento(
+    'capacitacion',
+    id,
+    'rechazada',
+    AUTOR_PERSONAL,
+    motivoParaHistorial(texto, categoria),
+  );
   return simularRed(guardada);
 }
 
