@@ -56,6 +56,7 @@ import { datosDeSolicitante, registrarUso } from './estadisticas';
 import { registrarEvento } from './historial';
 import { crearNotificacion } from './notificaciones';
 import { obtenerParametros } from './parametros';
+import { motivoParaHistorial, type CategoriaMotivo } from '@/utils/motivos';
 
 /** Copias mutables: con mocks, lo que se crea o edita se ve durante la sesión. */
 let temas: TemaAsesoria[] = TEMAS_ASESORIA.map((tema) => ({ ...tema }));
@@ -1056,9 +1057,17 @@ export async function aprobarCita(usuario: Usuario, id: string): Promise<Cita> {
  * Rechaza una cita pendiente con un motivo obligatorio (CA3). El cupo vuelve a quedar libre
  * y la persona ve el motivo en el detalle.
  */
-export async function rechazarCita(usuario: Usuario, id: string, motivo: string): Promise<Cita> {
+export async function rechazarCita(
+  usuario: Usuario,
+  id: string,
+  motivo: string,
+  categoria?: CategoriaMotivo,
+): Promise<Cita> {
   if (usaApi('asesorias')) {
-    return decidirCitaBackend(await idGestion(id), 'reject', { reason: motivo.trim() });
+    return decidirCitaBackend(await idGestion(id), 'reject', {
+      reason: motivo.trim(),
+      reason_category: categoria,
+    });
   }
   // Primero quién puede decidir y si sigue pendiente: un rechazo sin permiso es 403 aunque
   // el motivo falte, para no revelar el estado de una cita ajena.
@@ -1079,7 +1088,13 @@ export async function rechazarCita(usuario: Usuario, id: string, motivo: string)
     titulo: 'Asesoría rechazada',
     mensaje: `Tu asesoría de ${cita.tema} del ${fechaLegible(cita.fecha)} a las ${cita.horaInicio} no se pudo agendar: ${texto}`,
   });
-  registrarEvento('cita', cita.id, 'rechazada', usuario.nombre, texto);
+  registrarEvento(
+    'cita',
+    cita.id,
+    'rechazada',
+    usuario.nombre,
+    motivoParaHistorial(texto, categoria),
+  );
   registrarUso({
     id: `uso-cita-${cita.id}`,
     servicio: 'asesorias',
@@ -1105,7 +1120,11 @@ export type CitaAgenda = Cita & {
   solicitantePrograma?: string;
 };
 
-export async function cancelarCitaPersonal(id: string, motivo: string): Promise<Cita> {
+export async function cancelarCitaPersonal(
+  id: string,
+  motivo: string,
+  categoria?: CategoriaMotivo,
+): Promise<Cita> {
   const reason = motivo.trim();
   if (!reason) throw new ErrorApi(400, 'Indica el motivo de la cancelación.');
   if (!usaApi('asesorias')) {
@@ -1126,7 +1145,13 @@ export async function cancelarCitaPersonal(id: string, motivo: string): Promise<
       titulo: 'Asesoría cancelada',
       mensaje: reason,
     });
-    registrarEvento('cita', id, 'cancelada', usuario.nombre, reason);
+    registrarEvento(
+      'cita',
+      id,
+      'cancelada',
+      usuario.nombre,
+      motivoParaHistorial(reason, categoria),
+    );
     registrarUso({
       id: `uso-cita-${id}`,
       servicio: 'asesorias',
@@ -1141,7 +1166,10 @@ export async function cancelarCitaPersonal(id: string, motivo: string): Promise<
     return simularRed({ ...cancelada });
   }
   return {
-    ...(await decidirCitaBackend(await idGestion(id), 'cancel', { reason })),
+    ...(await decidirCitaBackend(await idGestion(id), 'cancel', {
+      reason,
+      reason_category: categoria,
+    })),
     motivo: reason,
   };
 }

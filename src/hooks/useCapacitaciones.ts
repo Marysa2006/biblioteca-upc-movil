@@ -34,6 +34,7 @@ import {
 import { claves } from '@/api/claves';
 import type { EstadoSolicitud } from '@/types';
 import { useSesion } from '@/store/sesion';
+import type { CategoriaMotivo } from '@/utils/motivos';
 
 /** Para que las pantallas de HU-09 (Jhon) y HU-10 (María) tipen sin importar de src/api. */
 export type { DatosLinea, FormularioCapacitacion } from '@/api/capacitaciones';
@@ -77,8 +78,7 @@ export function useEditarLinea() {
 export function useCambiarEstadoLinea() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, activa }: { id: string; activa: boolean }) =>
-      cambiarEstadoLinea(id, activa),
+    mutationFn: ({ id, activa }: { id: string; activa: boolean }) => cambiarEstadoLinea(id, activa),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claves.lineasFormacion }),
   });
 }
@@ -127,7 +127,6 @@ export function useMisCapacitaciones() {
 export function fechaSugeridaDeError(error: unknown): string | undefined {
   return error instanceof ErrorCapacitacion ? error.fechaSugerida : undefined;
 }
-
 
 // ── HU-12: gestionar las solicitudes de formación ──────────────────────────
 
@@ -182,8 +181,15 @@ export function useAprobarCapacitacion() {
 export function useRechazarCapacitacion() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) =>
-      rechazarCapacitacion(id, motivo),
+    mutationFn: ({
+      id,
+      motivo,
+      categoria,
+    }: {
+      id: string;
+      motivo: string;
+      categoria?: CategoriaMotivo;
+    }) => rechazarCapacitacion(id, motivo, categoria),
     onSuccess: () => refrescarSolicitudes(queryClient),
   });
 }
@@ -191,7 +197,15 @@ export function useRechazarCapacitacion() {
 export function useCancelarCapacitacionPersonal() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, motivo }: { id: string; motivo: string }) => cancelarCapacitacionPersonal(id, motivo),
+    mutationFn: ({
+      id,
+      motivo,
+      categoria,
+    }: {
+      id: string;
+      motivo: string;
+      categoria?: CategoriaMotivo;
+    }) => cancelarCapacitacionPersonal(id, motivo, categoria),
     onSuccess: () => refrescarSolicitudes(queryClient),
   });
 }
@@ -217,7 +231,11 @@ export function useAsignarResponsable() {
 export function useCerrarCapacitacion() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, resultado, participantesReales }: {
+    mutationFn: ({
+      id,
+      resultado,
+      participantesReales,
+    }: {
       id: string;
       resultado: string;
       participantesReales?: number;
