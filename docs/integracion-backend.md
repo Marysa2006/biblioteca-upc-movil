@@ -558,3 +558,17 @@ El CSV conserva el detalle del Backend y agrega las cifras del resumen.
 Las preferencias de tipo de gráfica quedan en el almacenamiento local, con una clave por
 tarjeta. Las gráficas usan los datos de los indicadores existentes y conservan sus valores
 en texto. Durante la carga, `Esqueleto` conserva el aviso de servidor lento.
+
+## 11. Categoría del motivo en Backend 2.4.0
+
+Los diálogos del personal requieren una categoría antes del motivo escrito. Envían el código
+en `reason_category` junto con `reason` a los endpoints de gestión.
+
+| Lista                                                       | Formularios del personal                           |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| Rechazo (7 códigos)                                         | Rechazar asesoría, reserva o capacitación          |
+| Cancelación (8 códigos, incluye `CANCELLED_BY_USER`)        | Cancelar asesoría, reserva o capacitación          |
+| Cancelación de tablets (9 códigos, incluye `NOT_PICKED_UP`) | Cancelar un préstamo desde Inventario o su detalle |
+
+Las cancelaciones de la comunidad siguen usando sus propias rutas. Con datos de demostración,
+el historial muestra la etiqueta de la categoría junto al motivo escrito.

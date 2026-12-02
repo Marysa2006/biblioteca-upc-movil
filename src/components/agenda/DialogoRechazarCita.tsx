@@ -9,11 +9,20 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, HelperText, Portal, Text, TextInput } from 'react-native-paper';
 
+import {
+  CampoCategoriaMotivo,
+  useCategoriaMotivo,
+} from '@/components/personal/CampoCategoriaMotivo';
 import { AvisoError } from '@/components/ui';
 import { colores, coloresEstado, espacio, fuentes } from '@/theme';
 import type { Cita } from '@/types';
-import { esquemaRechazoCita, LARGO_MAXIMO_RECHAZO, type FormularioRechazoCita } from '@/utils/agenda';
+import {
+  esquemaRechazoCita,
+  LARGO_MAXIMO_RECHAZO,
+  type FormularioRechazoCita,
+} from '@/utils/agenda';
 import { fechaCompleta } from '@/utils/calendario';
+import type { CategoriaMotivo, ListaMotivo } from '@/utils/motivos';
 
 type Props = {
   /** El diálogo se muestra mientras no sea null. */
@@ -21,14 +30,27 @@ type Props = {
   accion?: 'rechazar' | 'cancelar';
   guardando: boolean;
   mensajeError: string | null;
-  onConfirmar: (motivo: string) => void;
+  listaMotivo?: ListaMotivo;
+  onConfirmar: (motivo: string, categoria?: CategoriaMotivo) => void;
   onCerrar: () => void;
 };
 
-export function DialogoRechazarCita({ cita, accion = 'rechazar', guardando, mensajeError, onConfirmar, onCerrar }: Props) {
+export function DialogoRechazarCita({
+  cita,
+  accion = 'rechazar',
+  guardando,
+  mensajeError,
+  listaMotivo,
+  onConfirmar,
+  onCerrar,
+}: Props) {
   return (
     <Portal>
-      <Dialog visible={cita != null} onDismiss={guardando ? undefined : onCerrar} style={estilos.dialogo}>
+      <Dialog
+        visible={cita != null}
+        onDismiss={guardando ? undefined : onCerrar}
+        style={estilos.dialogo}
+      >
         {/* key: al abrir el diálogo para otra cita, el motivo vuelve a empezar. */}
         {cita ? (
           <Contenido
@@ -37,6 +59,7 @@ export function DialogoRechazarCita({ cita, accion = 'rechazar', guardando, mens
             accion={accion}
             guardando={guardando}
             mensajeError={mensajeError}
+            listaMotivo={listaMotivo}
             onConfirmar={onConfirmar}
             onCerrar={onCerrar}
           />
@@ -46,7 +69,16 @@ export function DialogoRechazarCita({ cita, accion = 'rechazar', guardando, mens
   );
 }
 
-function Contenido({ cita, accion, guardando, mensajeError, onConfirmar, onCerrar }: Props & { cita: Cita }) {
+function Contenido({
+  cita,
+  accion,
+  guardando,
+  mensajeError,
+  listaMotivo,
+  onConfirmar,
+  onCerrar,
+}: Props & { cita: Cita }) {
+  const categoria = useCategoriaMotivo(listaMotivo);
   const { control, handleSubmit } = useForm<FormularioRechazoCita>({
     resolver: zodResolver(esquemaRechazoCita),
     defaultValues: { motivo: '' },
@@ -54,7 +86,14 @@ function Contenido({ cita, accion, guardando, mensajeError, onConfirmar, onCerra
 
   const verbo = accion === 'cancelar' ? 'Cancelar' : 'Rechazar';
 
-  // View y no Fragment: Dialog le pasa un style a su primer hijo, y un Fragment no lo acepta.
+  const confirmar = () => {
+    const elegida = categoria.validar();
+    handleSubmit(({ motivo }) => {
+      if (elegida.valida) onConfirmar(motivo.trim(), elegida.categoria);
+    })();
+  };
+
+  // Dialog le pasa un style a su primer hijo.
   return (
     <View>
       <Dialog.Title style={estilos.titulo}>{`${verbo} la cita`}</Dialog.Title>
@@ -65,6 +104,9 @@ function Contenido({ cita, accion, guardando, mensajeError, onConfirmar, onCerra
         <Text variant="bodySmall" style={estilos.secundario}>
           El cupo queda libre para otra persona.
         </Text>
+        {categoria.campo ? (
+          <CampoCategoriaMotivo {...categoria.campo} deshabilitado={guardando} />
+        ) : null}
         <Controller
           control={control}
           name="motivo"
@@ -106,7 +148,7 @@ function Contenido({ cita, accion, guardando, mensajeError, onConfirmar, onCerra
         </Button>
         <Button
           mode="contained"
-          onPress={() => handleSubmit(({ motivo }) => onConfirmar(motivo.trim()))()}
+          onPress={confirmar}
           loading={guardando}
           disabled={guardando}
           buttonColor={coloresEstado.rechazada.texto}

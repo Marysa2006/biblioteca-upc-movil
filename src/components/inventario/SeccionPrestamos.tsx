@@ -145,6 +145,7 @@ export function SeccionPrestamos() {
         </ListaPaginada>
       )}
       <DialogoMotivoAccion
+        listaMotivo="cancelacionTablet"
         accion={
           porCancelar
             ? {
@@ -157,10 +158,10 @@ export function SeccionPrestamos() {
         }
         guardando={cancelar.isPending}
         mensajeError={cancelar.error ? mensajeErrorGuardar(cancelar.error) : null}
-        onConfirmar={(motivo) =>
+        onConfirmar={(motivo, categoria) =>
           porCancelar &&
           cancelar.mutate(
-            { id: porCancelar.id, motivo },
+            { id: porCancelar.id, motivo, categoria },
             {
               onSuccess: () => {
                 setPorCancelar(null);

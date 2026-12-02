@@ -12,11 +12,16 @@ import { StyleSheet, View } from 'react-native';
 import { Button, Dialog, HelperText, Portal, Text, TextInput } from 'react-native-paper';
 import { z } from 'zod';
 
+import {
+  CampoCategoriaMotivo,
+  useCategoriaMotivo,
+} from '@/components/personal/CampoCategoriaMotivo';
 import { AvisoError } from '@/components/ui';
 import { colores, coloresEstado, espacio, fuentes } from '@/theme';
 import type { SolicitudCapacitacion } from '@/types';
 import { esquemaResultado, LARGO_MAXIMO_RESULTADO } from '@/utils/capacitaciones';
 import { fechaLegible } from '@/utils/fechas';
+import type { CategoriaMotivo, ListaMotivo } from '@/utils/motivos';
 import { esquemaMotivo } from '@/utils/reservas';
 
 export type TipoTextoCapacitacion = 'rechazar' | 'cancelar' | 'cerrar';
@@ -27,7 +32,9 @@ type Props = {
   solicitud: SolicitudCapacitacion;
   guardando: boolean;
   mensajeError: string | null;
-  onConfirmar: (texto: string, participantesReales?: number) => void;
+  listaMotivo?: ListaMotivo;
+  onConfirmar: (motivo: string, categoria?: CategoriaMotivo) => void;
+  onConfirmarResultado: (resultado: string, participantesReales: number) => void;
   onCerrar: () => void;
 };
 
@@ -67,7 +74,7 @@ export function DialogoTextoCapacitacion({ tipo, ...props }: Props) {
       >
         {tipo ? (
           // key: al abrirlo para otra acción, el texto vuelve a empezar.
-          <Contenido key={tipo} tipo={tipo} {...props} />
+          <Contenido key={`${props.solicitud.id}-${tipo}`} tipo={tipo} {...props} />
         ) : null}
       </Dialog>
     </Portal>
@@ -81,11 +88,14 @@ function Contenido({
   solicitud,
   guardando,
   mensajeError,
+  listaMotivo,
   onConfirmar,
+  onConfirmarResultado,
   onCerrar,
 }: Omit<Props, 'tipo'> & { tipo: TipoTextoCapacitacion }) {
   const pideMotivo = tipo !== 'cerrar';
   const textos = TEXTOS[tipo];
+  const categoria = useCategoriaMotivo(pideMotivo ? listaMotivo : undefined);
   const { control, handleSubmit } = useForm<Valores>({
     // Cada acción usa la regla de su esquema (motivo o resultado) sobre el mismo campo.
     resolver: zodResolver(
@@ -104,6 +114,14 @@ function Contenido({
     ),
     defaultValues: { texto: '', participantes: '' },
   });
+
+  const confirmar = () => {
+    const elegida = categoria.validar();
+    handleSubmit(({ texto, participantes }) => {
+      if (!pideMotivo) onConfirmarResultado(texto.trim(), Number(participantes));
+      else if (elegida.valida) onConfirmar(texto.trim(), elegida.categoria);
+    })();
+  };
 
   return (
     <>
@@ -142,6 +160,9 @@ function Contenido({
           <Text variant="bodyMedium" style={estilos.texto}>
             {`Responsable: ${solicitud.responsable}`}
           </Text>
+        ) : null}
+        {categoria.campo ? (
+          <CampoCategoriaMotivo {...categoria.campo} deshabilitado={guardando} />
         ) : null}
         <Controller
           control={control}
@@ -183,11 +204,7 @@ function Contenido({
         </Button>
         <Button
           mode="contained"
-          onPress={() =>
-            handleSubmit(({ texto, participantes }) =>
-              onConfirmar(texto.trim(), pideMotivo ? undefined : Number(participantes)),
-            )()
-          }
+          onPress={confirmar}
           loading={guardando}
           disabled={guardando}
           buttonColor={pideMotivo ? coloresEstado.rechazada.texto : undefined}
